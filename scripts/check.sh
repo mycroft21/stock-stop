@@ -3,28 +3,32 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Python으로 배포되는 도구는 버전을 고정해 uvx(또는 pipx)로 실행한다. 레포에 Python 의존성을 두지 않기 위해서다.
 RUFF_VERSION=0.16.10
+SHELLCHECK_PY_VERSION=0.11.0.1
 
 step() { printf '\n==> %s\n' "$1"; }
 
-# ruff는 버전을 고정해 uvx(또는 pipx)로 실행한다. 레포에 Python 의존성을 두지 않기 위해서다.
-run_ruff() {
+# 사용법: run_pinned <PyPI 패키지==버전> <실행 파일> [인자...]
+run_pinned() {
+  local spec="$1" bin="$2"
+  shift 2
   if command -v uvx >/dev/null 2>&1; then
-    uvx --quiet "ruff@${RUFF_VERSION}" "$@"
+    uvx --quiet --from "$spec" "$bin" "$@"
   elif command -v pipx >/dev/null 2>&1; then
-    pipx run --spec "ruff==${RUFF_VERSION}" ruff "$@"
+    pipx run --spec "$spec" "$bin" "$@"
   else
-    echo "ruff ${RUFF_VERSION}를 실행하려면 uv 또는 pipx가 필요하다." >&2
+    echo "$spec 를 실행하려면 uv 또는 pipx가 필요하다." >&2
     exit 1
   fi
 }
 
 step "shellcheck"
-shellcheck scripts/*.sh
+run_pinned "shellcheck-py==${SHELLCHECK_PY_VERSION}" shellcheck scripts/*.sh
 
 step "python: ruff lint, format"
-run_ruff check .
-run_ruff format --check .
+run_pinned "ruff==${RUFF_VERSION}" ruff check .
+run_pinned "ruff==${RUFF_VERSION}" ruff format --check .
 
 step "python: unittest"
 if compgen -G "tests/python/test_*.py" >/dev/null; then
@@ -40,7 +44,10 @@ step "js: biome lint, format"
 npx biome ci .
 
 step "js: node --test"
-mapfile -t js_tests < <(find tests/js -name '*.test.js' | sort)
+js_tests=()
+if [[ -d tests/js ]]; then
+  mapfile -t js_tests < <(find tests/js -name '*.test.js' | sort)
+fi
 if ((${#js_tests[@]})); then
   node --test "${js_tests[@]}"
 else

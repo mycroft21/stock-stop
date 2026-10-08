@@ -63,9 +63,11 @@
 
 - Pull requests: squash merge만 허용, 병합 후 head 브랜치 자동 삭제.
 - main ruleset: 강제 푸시 금지, 삭제 금지. "PR 필수"와 "상태 검사 필수"는 걸지 않는다(수집 봇의 직접 푸시가 막힌다).
+  비공개 레포의 ruleset·브랜치 보호는 GitHub Pro 이상에서만 쓸 수 있다. Free 플랜이면 보호 없이 위 브랜치 규칙을 지켜서 운영한다.
 
 ## 문서
 
 - 요구사항이 바뀌면 `docs/requirements.md`, 동작 규칙이 바뀌면 `docs/spec/`을 같은 PR에서 고친다.
 - 되돌리기 어려운 결정(링크 형식, data 스키마, 호스팅, 런타임 의존성·빌드 도입)은 `docs/adr/NNNN-<영문-요약>.md`로 남긴다.
 - 링크 형식(v)이나 data 스키마(`index.json`의 `v`)를 바꾸면 이전 링크가 같은 결과로 열린다는 것을 테스트로 보인다.
+  data 스키마는 필드·파일 추가만 허용한다([스키마 변경 규칙](spec/data.md#indexjson)).

@@ -6,8 +6,7 @@
 |---|---|---|
 | Node.js | 22 이상 (`.nvmrc`) | Biome, JS 테스트 |
 | Python | 3.12 이상 | 수집 스크립트, Python 테스트 |
-| uv 또는 pipx | | `scripts/check.sh`가 고정 버전 ruff를 실행한다 |
-| ShellCheck | | `scripts/check.sh` |
+| uv 또는 pipx | | `scripts/check.sh`가 고정 버전 ruff·ShellCheck를 실행한다(버전은 그 파일 상단) |
 
 ## 명령어
 
@@ -47,7 +46,8 @@ Claude Code 클라우드 세션에서는 `data.go.kr` 접근이 막혀 있다(20
    - Production branch `main`, Framework preset 없음, Build command 비움, Build output directory `site`.
    - Build watch paths의 include에 `site/*`를 넣어, 문서·스크립트만 바뀐 커밋은 배포하지 않게 한다.
    - Web Analytics를 켠다.
-   - 커스텀 도메인은 서비스 이름이 정해지면 붙인다.
+   - 커스텀 도메인은 서비스 이름이 정해지면 붙인다. 공개 공유 전에 정한다. `pages.dev` 주소로 퍼진 링크는 그 주소에 묶이므로,
+     도메인을 붙인 뒤에도 `pages.dev` 프로젝트를 지우지 않는다(N6).
 3. **GitHub 저장소 설정**: [컨벤션의 저장소 설정](conventions.md#github-저장소-설정-손으로-한-번)대로 한다.
 4. **첫 데이터**: 수집 워크플로가 들어오면 수동 실행으로 백필한다(`days` 예: 30).
 
