@@ -1,0 +1,4 @@
+* text=auto eol=lf
+
+# 수집 봇이 만드는 시세 데이터. PR 화면에서 접어 둔다.
+site/data/** linguist-generated=true

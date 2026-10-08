@@ -1,0 +1,10 @@
+# 린트·포맷 설정만 둔다. 수집 스크립트는 표준 라이브러리만 쓰므로 패키지 정의와 의존성이 없다.
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+extend-exclude = ["site/data"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "UP", "B", "SIM", "RUF"]
+# 한국어 문자열·주석의 가운뎃점, 전각 기호를 혼동 문자로 잡지 않는다
+ignore = ["RUF001", "RUF002", "RUF003"]

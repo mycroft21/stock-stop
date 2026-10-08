@@ -1,0 +1,17 @@
+{
+  "name": "stock-stop",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "check": "scripts/check.sh",
+    "lint": "biome ci .",
+    "format": "biome check --write .",
+    "test": "node --test \"tests/js/**/*.test.js\""
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.15"
+  }
+}
