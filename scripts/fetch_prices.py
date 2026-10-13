@@ -13,6 +13,7 @@ import argparse
 import bisect
 import datetime as dt
 import heapq
+import http.client
 import json
 import math
 import os
@@ -32,18 +33,20 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUT = REPO_ROOT / "site" / "data"
 KEY_ENV = "DATA_GO_KR_SERVICE_KEY"
 
-# 엔드포인트와 페이지 크기는 실제 호출(scripts/probe_api.py)로 확인해 정한다.
+# 실제 호출(scripts/probe_api.py, 2026-10-13)로 확인한 값.
+# 옛 경로(/service/GetStockSecuritiesInfoService/...)는 지금 발급되는 키로 쓸 수 없다.
 STOCK_ENDPOINT = (
-    "https://apis.data.go.kr/1160100/service/GetStockSecuritiesInfoService/getStockPriceInfo"
+    "https://apis.data.go.kr/1160100/GetStockSecuritiesInfoService_V2/getStockPriceInfo_V2"
 )
 HOLIDAY_ENDPOINT = "https://apis.data.go.kr/B090041/openapi/service/SpcdeInfoService/getRestDeInfo"
-PAGE_SIZE = 1000
+PAGE_SIZE = 5000  # 하루 약 2,870종목이 한 번에 온다
 
 SCHEMA_VERSION = 1
 MAX_COUNT_DROP = 0.05  # 직전 거래일보다 종목 수가 이 비율을 넘게 줄면 실패
 MAX_EVENT_RATIO = 0.30  # 한 날짜의 조정 이벤트가 종목 수의 이 비율 이상이면 실패
 RETRIES = 3
 TIMEOUT_SECONDS = 30
+LOOKBACK_DATES = 250  # 직전 종가를 찾을 때 거슬러 보는 최대 거래일 수(약 1년)
 
 CODE_RE = re.compile(r"[0-9A-Z]{6}")
 
@@ -131,6 +134,8 @@ class Store:
         if index.get("v") != SCHEMA_VERSION:
             raise CollectError(f"모르는 data 스키마 버전이다: {index.get('v')}")
         self.dates: list[str] = sorted(index["dates"])
+        # 다시 받아야 하는데 아직 못 받은 날짜. 실패해도 다음 실행이 이어서 받도록 남긴다.
+        self.pending: set[str] = set(index.get("pending", []))
         self.stocks: dict | None = read_json(root / "stocks.json", None)
         self.adjust: dict[str, list[list]] = read_json(root / "adjust.json", {})
         self.inactive: dict[str, list] = read_json(root / "inactive.json", {})
@@ -150,6 +155,15 @@ class Store:
         i = bisect.bisect_right(self.dates, date)
         return self.dates[i] if i < len(self.dates) else None
 
+    def last_close_before(self, code: str, date: str) -> tuple[str, int] | None:
+        """date 이전 거래일 중 그 종목이 마지막으로 있던 날과 종가(최근 LOOKBACK_DATES개 안)."""
+        i = bisect.bisect_left(self.dates, date)
+        for day in reversed(self.dates[max(0, i - LOOKBACK_DATES) : i]):
+            close = self.close(day).get(code)
+            if close:
+                return day, close
+        return None
+
     def set_close(self, date: str, closes: dict[str, int]) -> bool:
         """그 날짜 종가를 쓴다. 새 날짜이거나 종가가 바뀌었으면 True."""
         changed = date not in self.dates or self.close(date) != closes
@@ -159,10 +173,20 @@ class Store:
             bisect.insort(self.dates, date)
         return changed
 
-    def set_events(self, date: str, events: Iterable[tuple[str, int, int]]) -> None:
-        """그 날짜의 조정 이벤트를 통째로 바꾼다."""
+    def events_on(self, date: str) -> set[tuple[str, int, int]]:
+        return {
+            (code, e[1], e[2])
+            for code, events in self.adjust.items()
+            for e in events
+            if e[0] == date
+        }
+
+    def set_events(
+        self, date: str, events: Iterable[tuple[str, int, int]], keep: set[str] = frozenset()
+    ) -> None:
+        """그 날짜의 조정 이벤트를 바꾼다. keep 종목은 직전 종가를 몰라 기존 이벤트를 둔다."""
         for code in list(self.adjust):
-            kept = [event for event in self.adjust[code] if event[0] != date]
+            kept = [e for e in self.adjust[code] if e[0] != date or code in keep]
             if kept:
                 self.adjust[code] = kept
             else:
@@ -181,7 +205,10 @@ class Store:
         return ""
 
     def save(self) -> None:
-        write_if_changed(self.root / "index.json", {"dates": self.dates, "v": SCHEMA_VERSION})
+        index: dict[str, object] = {"dates": self.dates, "v": SCHEMA_VERSION}
+        if self.pending:
+            index["pending"] = sorted(self.pending)
+        write_if_changed(self.root / "index.json", index)
         if self.stocks is not None:
             write_if_changed(self.root / "stocks.json", self.stocks)
         write_if_changed(self.root / "adjust.json", self.adjust)
@@ -205,31 +232,40 @@ def redact_url(url: str) -> str:
     return re.sub(r"(serviceKey=)[^&]*", r"\1***", url)
 
 
-def http_error_detail(error: urllib.error.HTTPError) -> str:
-    """오류 응답 본문 앞부분(진단용). 게이트웨이 오류 코드가 여기에 온다."""
+def _same(text: str) -> str:
+    return text
+
+
+def http_error_detail(error: urllib.error.HTTPError, redact: Callable[[str], str] = _same) -> str:
+    """오류 응답 본문 앞부분(진단용). 게이트웨이 오류 코드가 여기에 온다. 키를 지운 뒤 자른다."""
     try:
         text = error.read(2000).decode("utf-8", errors="replace")
-    except (OSError, AttributeError):
+    except (OSError, AttributeError, http.client.HTTPException):
         return ""
-    text = " ".join(re.sub(r"<[^>]+>", " ", text).split())
+    text = redact(" ".join(re.sub(r"<[^>]+>", " ", text).split()))
     return f"{text[:200]} " if text else ""
 
 
-def parse_body(raw: bytes) -> dict:
-    """data.go.kr 응답에서 body를 꺼낸다. 오류면 CollectError."""
+def parse_body(raw: bytes, redact: Callable[[str], str] = _same) -> dict:
+    """data.go.kr 응답에서 body를 꺼낸다. 오류면 CollectError. 메시지는 키를 지운 뒤 자른다."""
     text = raw.decode("utf-8", errors="replace")
     try:
         data = json.loads(text)
     except json.JSONDecodeError:
-        # 인증 오류 등은 resultType과 무관하게 XML로 온다
+        # 인증 오류 등은 resultType과 무관하게 XML로 오기도 한다
+        shown = redact(text)
         for tag in ("returnAuthMsg", "errMsg", "resultMsg"):
-            match = re.search(rf"<{tag}>([^<]*)</{tag}>", text)
+            match = re.search(rf"<{tag}>([^<]*)</{tag}>", shown)
             if match:
                 raise CollectError(f"API 오류: {match.group(1)}") from None
-        raise CollectError(f"API 응답을 해석할 수 없다: {text[:200]!r}") from None
+        raise CollectError(f"API 응답을 해석할 수 없다: {shown[:200]!r}") from None
+    gateway = data.get("OpenAPI_ServiceResponse") if isinstance(data, dict) else None
+    if isinstance(gateway, dict):  # 게이트웨이 오류의 JSON 형태
+        header = gateway.get("cmmMsgHeader") or {}
+        raise CollectError(f"API 오류: {header.get('errMsg')} ({header.get('returnAuthMsg')})")
     response = data.get("response") if isinstance(data, dict) else None
     if not isinstance(response, dict):
-        raise CollectError(f"API 응답 형식이 다르다: {text[:200]!r}")
+        raise CollectError(f"API 응답 형식이 다르다: {redact(text)[:200]!r}")
     header = response.get("header") or {}
     code = str(header.get("resultCode", ""))
     if code not in ("00", "0000"):
@@ -278,7 +314,7 @@ class DataGoKr:
     def call(self, endpoint: str, params: dict[str, object]) -> dict:
         url = f"{endpoint}?{urllib.parse.urlencode({'serviceKey': self.key, **params})}"
         try:
-            return parse_body(self._get(url))
+            return parse_body(self._get(url), self._redact)
         except CollectError as error:
             raise CollectError(self._redact(str(error))) from None
 
@@ -288,9 +324,9 @@ class DataGoKr:
                 return self.get(url)
             except urllib.error.HTTPError as error:
                 if error.code < 500 or attempt == RETRIES:
-                    detail = http_error_detail(error)
+                    detail = http_error_detail(error, self._redact)
                     raise CollectError(f"HTTP {error.code} {detail}({redact_url(url)})") from None
-            except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+            except (http.client.HTTPException, OSError) as error:  # URLError, 시간 초과, SSL 포함
                 if attempt == RETRIES:
                     raise CollectError(f"네트워크 오류: {error} ({redact_url(url)})") from None
             self.sleep(2 ** (attempt + 1))
@@ -326,16 +362,12 @@ class DataGoKr:
 
 def fetch_holidays(api: DataGoKr, year: int) -> dict[str, str]:
     """한국천문연구원 특일정보의 공휴일(isHoliday=Y)."""
-    found: dict[str, str] = {}
-    for month in range(1, 13):
-        body = api.call(
-            HOLIDAY_ENDPOINT,
-            {"solYear": year, "solMonth": f"{month:02d}", "numOfRows": 50, "_type": "json"},
-        )
-        for item in items_of(body):
-            if str(item.get("isHoliday")) == "Y":
-                found[str(item["locdate"])] = str(item.get("dateName", "")).strip()
-    return found
+    body = api.call(HOLIDAY_ENDPOINT, {"solYear": year, "numOfRows": 100, "_type": "json"})
+    return {
+        str(item["locdate"]): str(item.get("dateName", "")).strip()
+        for item in items_of(body)
+        if str(item.get("isHoliday")) == "Y"
+    }
 
 
 def krx_closures(year: int, public: dict[str, str]) -> dict[str, str]:
@@ -401,21 +433,40 @@ def to_quotes(date: str, rows: list[dict]) -> tuple[dict[str, Quote], list[str]]
     return quotes, warnings
 
 
+@dataclass
+class Events:
+    found: list[tuple[str, int, int]]  # (코드, 조정 기준가, 직전 종가)
+    unknown: set[str]  # 직전 종가를 찾지 못한 종목(신규 상장 등)
+    warnings: list[str]
+
+
 def find_events(
-    date: str, quotes: dict[str, Quote], prev_close: dict[str, int], inactive: dict[str, list]
-) -> list[tuple[str, int, int]]:
-    """조정 기준가(종가 − 대비)가 직전 종가와 다른 종목. [(코드, 조정 기준가, 직전 종가)]."""
-    events = []
+    store: Store, date: str, quotes: dict[str, Quote], prev_close: dict[str, int]
+) -> Events:
+    """조정 기준가(종가 − 대비)가 직전 종가와 다른 종목.
+
+    직전 거래일에 없던 종목은 목록에서 빠진 종목 정보(inactive), 그다음 이전 날짜 파일에서
+    마지막 종가를 찾는다. 같은 날짜를 다시 처리해도 결과가 같아야 하기 때문이다.
+    """
+    result = Events([], set(), [])
     for code, quote in sorted(quotes.items()):
         prev = prev_close.get(code)
-        if prev is None and code in inactive and inactive[code][2] < date:
-            prev = inactive[code][3]  # 정지 기간에 목록에서 빠졌던 종목
+        if prev is None:
+            info = store.inactive.get(code)
+            if info and info[2] < date:
+                prev = info[3]
+            else:
+                found = store.last_close_before(code, date)
+                prev = found[1] if found else None
         if not prev:
+            result.unknown.add(code)
             continue
         base = quote.close - quote.vs
-        if base != prev:
-            events.append((code, base, prev))
-    return events
+        if base <= 0:
+            result.warnings.append(f"{date} {code}: 조정 기준가가 {base}라 이벤트로 쓰지 않는다")
+        elif base != prev:
+            result.found.append((code, base, prev))
+    return result
 
 
 def update_latest(store: Store, date: str, quotes: dict[str, Quote]) -> None:
@@ -428,11 +479,10 @@ def update_latest(store: Store, date: str, quotes: dict[str, Quote]) -> None:
                 continue
             if old["date"] < date:
                 store.inactive[code] = [name, market, old["date"], close]
-            else:  # 같은 날짜를 다시 받았더니 빠진 경우: 직전 거래일 값으로
-                prev_date = store.prev_date(date)
-                prev = store.close(prev_date).get(code) if prev_date else None
-                if prev:
-                    store.inactive[code] = [name, market, prev_date, prev]
+            else:  # 같은 날짜를 다시 받았더니 빠진 경우: 그 전에 마지막으로 있던 날 값으로
+                found = store.last_close_before(code, date)
+                if found:
+                    store.inactive[code] = [name, market, found[0], found[1]]
     for code in quotes:
         store.inactive.pop(code, None)
     store.stocks = {
@@ -460,16 +510,19 @@ def apply_day(store: Store, date: str, quotes: dict[str, Quote], report: Report)
             f"{date}: 종목 수 {len(quotes)}개가 직전 거래일 {prev_date}의 "
             f"{len(prev_close)}개보다 {MAX_COUNT_DROP:.0%} 넘게 적다"
         )
-    events = find_events(date, quotes, prev_close, store.inactive)
-    if events and len(events) >= len(quotes) * MAX_EVENT_RATIO:
+    events = find_events(store, date, quotes, prev_close)
+    count = len(events.found)
+    if count and count >= len(quotes) * MAX_EVENT_RATIO:
         raise CollectError(
-            f"{date}: 조정 이벤트가 {len(events)}건({len(events) / len(quotes):.0%})이다. "
+            f"{date}: 조정 이벤트가 {count}건({count / len(quotes):.0%})이다. "
             f"직전 거래일({prev_date}) 다음 날 자료가 빠진 것으로 보고 쓰지 않는다"
         )
+    report.warnings.extend(events.warnings)
+    before = store.events_on(date)
     is_latest = not store.dates or date >= store.dates[-1]
     changed = store.set_close(date, {code: q.close for code, q in quotes.items()})
-    store.set_events(date, events)
-    report.events.extend((date, code, base, prev) for code, base, prev in events)
+    store.set_events(date, events.found, keep=events.unknown)
+    report.events.extend((date, *event) for event in events.found if event not in before)
     if is_latest:
         update_latest(store, date, quotes)
     return store.next_date(date) if changed else None
@@ -484,7 +537,7 @@ def collect(
     """날짜를 오름차순으로 처리한다. 한 날짜가 실패하면 그 날짜부터는 쓰지 않는다."""
     log = log or print
     report = Report()
-    queue = sorted(set(targets))
+    queue = sorted(set(targets) | store.pending)
     queued = set(queue)
     while queue:
         date = heapq.heappop(queue)
@@ -507,6 +560,9 @@ def collect(
             report.error = str(error)
             log(f"{date}: 실패 — {error}")
             break
+        store.pending.discard(date)
+        if following:
+            store.pending.add(following)  # 실패해도 다음 실행이 이어서 받는다
         store.save()
         report.written.append(date)
         log(f"{date}: {len(quotes)}종목 저장")

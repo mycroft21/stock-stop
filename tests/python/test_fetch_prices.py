@@ -1,4 +1,5 @@
 import datetime as dt
+import http.client as http_client
 import io
 import json
 import tempfile
@@ -155,6 +156,34 @@ class DataGoKrTest(unittest.TestCase):
         self.assertNotIn("abc", message)
         self.assertEqual(len(http.urls), 1)
 
+    def test_gateway_json_error(self):
+        body = json.dumps(
+            {
+                "OpenAPI_ServiceResponse": {
+                    "cmmMsgHeader": {
+                        "errMsg": "SERVICE_KEY_IS_NOT_REGISTERED_ERROR",
+                        "returnAuthMsg": "등록되지 않은 서비스키",
+                    }
+                }
+            }
+        ).encode()
+        with self.assertRaisesRegex(fp.CollectError, "SERVICE_KEY_IS_NOT_REGISTERED_ERROR"):
+            fp.parse_body(body)
+
+    def test_key_is_hidden_even_when_cut(self):
+        body = ("x" * 190 + "abc+/=def" * 3).encode()
+        error = urllib.error.HTTPError("u", 403, "Forbidden", {}, io.BytesIO(body))
+        http = FakeHttp(total=1, rows_per_page=1, failures=[error])
+        with self.assertRaises(fp.CollectError) as caught:
+            fp.DataGoKr(self.KEY, get=http, sleep=lambda _: None).quotes("20261008")
+        self.assertNotIn("abc", str(caught.exception))
+
+    def test_incomplete_read_is_retried(self):
+        http = FakeHttp(total=1, rows_per_page=1, failures=[http_client.IncompleteRead(b"")])
+        sleeps = []
+        fp.DataGoKr(self.KEY, get=http, sleep=sleeps.append).quotes("20261008")
+        self.assertEqual(sleeps, [2])
+
     def test_encoding_key_is_not_double_encoded(self):
         http = FakeHttp(total=1, rows_per_page=1)
         fp.DataGoKr(" abc%2B%2F%3Ddef ", get=http).quotes("20261008")
@@ -275,6 +304,63 @@ class CollectTest(unittest.TestCase):
         self.run_collect(market, [D1, D2, D3])
         self.assertEqual(self.load("adjust.json"), {"000005": [[D3, 200, 1000]]})
 
+    def test_reappearance_event_survives_recheck(self):
+        d1 = {code: 1000 for code in codes()}
+        d2 = {code: 1000 for code in codes() if code != "000005"}
+        d3 = {**d2, "000005": 210}
+        market = Market({D1: d1, D2: d2, D3: d3}, bases={(D3, "000005"): 200})
+        self.run_collect(market, [D1, D2, D3])
+        report = self.run_collect(market, [D2, D3])  # 정기 실행의 재확인
+        self.assertEqual(self.load("adjust.json"), {"000005": [[D3, 200, 1000]]})
+        self.assertEqual(report.events, [])  # 이미 있던 이벤트는 새 이벤트로 보고하지 않는다
+
+    def test_new_listing_has_no_event_and_keeps_none(self):
+        d1 = {code: 1000 for code in codes()}
+        d2 = {**d1, "999999": 5000}
+        market = Market({D1: d1, D2: d2}, bases={(D2, "999999"): 4000})
+        self.run_collect(market, [D1, D2])
+        self.assertEqual(self.load("adjust.json"), {})
+
+    def test_corrected_latest_drops_code_into_inactive(self):
+        d1 = {code: 1000 for code in codes()}
+        d2 = {code: 1000 for code in codes() if code != "000007"}
+        d3 = {**d2, "000007": 1100}
+        market = Market({D1: d1, D2: d2, D3: d3})
+        self.run_collect(market, [D1, D2, D3])
+        market.days[D3] = d2  # D3 정정: 000007이 다시 빠짐
+        self.run_collect(market, [D3])
+        self.assertEqual(self.load("inactive.json"), {"000007": ["종목000007", "KOSPI", D1, 1000]})
+
+    def test_failed_refetch_is_retried_next_run(self):
+        d1 = {code: 1000 for code in codes()}
+        d2 = {code: 1100 for code in codes()}
+        d3 = {code: 1100 for code in codes()}
+        store = fp.Store(self.root)
+        store.set_close(D1, d1)
+        store.set_close(D3, d3)
+        store.save()
+
+        def flaky(date):
+            if date == D3:
+                raise fp.CollectError("네트워크 오류")
+            return Market({D1: d1, D2: d2, D3: d3})(date)
+
+        report = self.run_collect(flaky, [D2])
+        self.assertIn("네트워크", report.error)
+        self.assertEqual(self.load("index.json")["pending"], [D3])
+        market = Market({D1: d1, D2: d2, D3: d3})
+        report = self.run_collect(market, [])
+        self.assertIsNone(report.error)
+        self.assertEqual(market.calls, [D3])
+        self.assertNotIn("pending", self.load("index.json"))
+
+    def test_non_positive_base_is_not_an_event(self):
+        d1 = {code: 1000 for code in codes()}
+        market = Market({D1: d1, D2: d1}, bases={(D2, "000001"): 0})
+        report = self.run_collect(market, [D1, D2])
+        self.assertEqual(self.load("adjust.json"), {})
+        self.assertTrue(any("조정 기준가가 0" in w for w in report.warnings))
+
     def test_inserted_day_refetches_next_day(self):
         d1 = {code: 1000 for code in codes()}
         d2 = {code: 1100 for code in codes()}
@@ -333,14 +419,13 @@ class HolidayTest(unittest.TestCase):
 
     def test_fetch_holidays_keeps_only_holidays(self):
         def get(url):
-            month = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)["solMonth"][0]
-            items = []
-            if month == "10":
-                items = [
-                    {"locdate": 20261009, "dateName": "한글날", "isHoliday": "Y"},
-                    {"locdate": 20261008, "dateName": "기념일", "isHoliday": "N"},
-                ]
-            body = {"items": {"item": items} if items else "", "totalCount": len(items)}
+            query = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+            self.assertEqual(query["solYear"], ["2026"])
+            items = [
+                {"locdate": 20261009, "dateName": "한글날", "isHoliday": "Y"},
+                {"locdate": 20261008, "dateName": "기념일", "isHoliday": "N"},
+            ]
+            body = {"items": {"item": items}, "totalCount": len(items)}
             return json.dumps({"response": {"header": {"resultCode": "00"}, "body": body}}).encode()
 
         self.assertEqual(fp.fetch_holidays(fp.DataGoKr("k", get=get), 2026), {"20261009": "한글날"})
