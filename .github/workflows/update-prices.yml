@@ -1,0 +1,69 @@
+# 시세 수집(docs/spec/data.md). site/data가 바뀌면 main에 직접 커밋하고, Cloudflare Pages가 그 push를 배포한다.
+name: update-prices
+
+on:
+  schedule:
+    # 평일 14:10, 19:10 KST(cron은 UTC). 시세는 기준일 다음 영업일 13시 이후 공개된다
+    - cron: "10 5,10 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: 오늘 이전 며칠 안의 빠진 날짜를 받을지 (백필은 크게)
+        required: true
+        default: "10"
+
+concurrency:
+  group: update-prices
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    # 데이터 커밋은 main에만 간다. 다른 브랜치에서 수동 실행하면 건너뛴다
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: 시세 수집
+        id: fetch
+        # 실패하거나 시간을 넘겨도 앞에서 쓴 날짜는 커밋하고, 마지막 단계에서 실패로 표시한다
+        continue-on-error: true
+        timeout-minutes: 12
+        env:
+          DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
+          DAYS: ${{ inputs.days || '10' }}
+        run: python3 scripts/fetch_prices.py --days "$DAYS"
+      - name: 바뀐 데이터 커밋
+        run: |
+          if [[ ! -d site/data ]]; then
+            echo "데이터 없음"
+            exit 0
+          fi
+          git add site/data
+          if git diff --cached --quiet; then
+            echo "바뀐 데이터 없음"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          latest="$(python3 -c 'import json; print((json.load(open("site/data/index.json"))["dates"] or ["-"])[-1])')"
+          git commit -q -m "chore(data): 시세 갱신 ${latest}"
+          for attempt in 1 2 3; do
+            if git push -q; then
+              exit 0
+            fi
+            echo "푸시 거부(${attempt}회) — main을 받아 다시 시도한다"
+            git pull -q --rebase origin main
+          done
+          exit 1
+      - name: 수집 실패 표시
+        if: steps.fetch.outcome == 'failure'
+        run: |
+          echo "수집 중 오류가 있었다. '시세 수집' 단계 로그와 실행 요약을 확인하라." >&2
+          exit 1
