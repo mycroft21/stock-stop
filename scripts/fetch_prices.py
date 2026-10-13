@@ -205,6 +205,16 @@ def redact_url(url: str) -> str:
     return re.sub(r"(serviceKey=)[^&]*", r"\1***", url)
 
 
+def http_error_detail(error: urllib.error.HTTPError) -> str:
+    """오류 응답 본문 앞부분(진단용). 게이트웨이 오류 코드가 여기에 온다."""
+    try:
+        text = error.read(2000).decode("utf-8", errors="replace")
+    except (OSError, AttributeError):
+        return ""
+    text = " ".join(re.sub(r"<[^>]+>", " ", text).split())
+    return f"{text[:200]} " if text else ""
+
+
 def parse_body(raw: bytes) -> dict:
     """data.go.kr 응답에서 body를 꺼낸다. 오류면 CollectError."""
     text = raw.decode("utf-8", errors="replace")
@@ -267,7 +277,8 @@ class DataGoKr:
                 return self.get(url)
             except urllib.error.HTTPError as error:
                 if error.code < 500 or attempt == RETRIES:
-                    raise CollectError(f"HTTP {error.code} ({redact_url(url)})") from None
+                    detail = http_error_detail(error)
+                    raise CollectError(f"HTTP {error.code} {detail}({redact_url(url)})") from None
             except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
                 if attempt == RETRIES:
                     raise CollectError(f"네트워크 오류: {error} ({redact_url(url)})") from None

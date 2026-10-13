@@ -1,4 +1,5 @@
 import datetime as dt
+import io
 import json
 import tempfile
 import unittest
@@ -153,6 +154,20 @@ class DataGoKrTest(unittest.TestCase):
         self.assertIn("HTTP 401", message)
         self.assertNotIn("abc", message)
         self.assertEqual(len(http.urls), 1)
+
+    def test_http_error_body_is_reported_without_key(self):
+        body = (
+            b"<OpenAPI_ServiceResponse><cmmMsgHeader>"
+            b"<returnAuthMsg>SERVICE_ACCESS_DENIED_ERROR</returnAuthMsg>"
+            b"<note>serviceKey=abc+/=def</note></cmmMsgHeader></OpenAPI_ServiceResponse>"
+        )
+        error = urllib.error.HTTPError("u", 403, "Forbidden", {}, io.BytesIO(body))
+        http = FakeHttp(total=1, rows_per_page=1, failures=[error])
+        with self.assertRaises(fp.CollectError) as caught:
+            fp.DataGoKr(self.KEY, get=http, sleep=lambda _: None).quotes("20261008")
+        message = str(caught.exception)
+        self.assertIn("HTTP 403 SERVICE_ACCESS_DENIED_ERROR", message)
+        self.assertNotIn("abc", message)
 
 
 class CollectTest(unittest.TestCase):
