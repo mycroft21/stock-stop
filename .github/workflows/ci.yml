@@ -1,0 +1,42 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # PR 변경 파일을 base와 비교하기 위해 전체 이력을 받는다
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: PR이 site/data를 바꾸지 않는지 (데이터는 수집 봇만 쓴다)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          changed="$(git diff --name-only "origin/${BASE_REF}...HEAD" -- site/data)"
+          if [[ -n "$changed" ]]; then
+            echo "site/data는 수집 봇만 바꾼다. PR에서 다음 파일 변경을 빼라:" >&2
+            echo "$changed" >&2
+            exit 1
+          fi
+      - name: scripts/check.sh
+        run: scripts/check.sh

@@ -1,0 +1,89 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## 프로젝트
+
+사고 싶은 주식을 가짜로 사두고, 실제 종가로 "참길 잘했는지" 나중에 확인하는 웹 장난감이다. 운영비 0원이 목표다.
+MVP는 사는 화면과 결과 화면 두 개뿐이다(가상 자금·포트폴리오·매도 없음).
+
+| 무엇 | 어디 |
+|---|---|
+| 요구사항(ID: B·R·C·N·Q) | `docs/requirements.md` — 요구사항의 기준 |
+| 결과 링크 형식, 기준일·체결일, 계산·판정, 테스트 벡터 | `docs/spec/result-link.md` |
+| data 파일 스키마, 조정 이벤트, 수집 규칙, 캐시 | `docs/spec/data.md` |
+| 코드·테스트·Git·PR 규칙 | `docs/conventions.md` |
+| 되돌리기 어려운 결정 | `docs/adr/` |
+| 기획 배경 | Claude Docs "가짜 주식 매수 웹 — 요구사항과 개발 계획" (https://claude.ai/code/artifact/3411e8d1-75f3-4a0f-9db9-368d14f6e955), 문서 도구로 읽는다 |
+
+## 명령어
+
+```bash
+scripts/check.sh                                   # 전체 검증(CI와 동일). 변경 후 이게 통과해야 끝난 것이다
+npm run format                                     # Biome 자동 수정
+node --test tests/js/<file>.test.js                # JS 테스트 하나 (--test-name-pattern으로 골라 실행)
+PYTHONPATH=scripts python3 -m unittest discover -s tests/python -k <pattern>   # Python 테스트 골라 실행
+```
+
+ruff와 ShellCheck는 레포 의존성이 아니라 `scripts/check.sh`가 고정 버전을 uvx/pipx로 실행한다. 버전을 바꿀 때는 그 파일 상단만 고친다.
+
+## 구조
+
+서버·DB 없이 두 조각으로 끝난다([ADR 0001](docs/adr/0001-static-site-and-hosting.md)).
+
+1. GitHub Actions(평일 14:10·19:10 KST + 수동) → `scripts/fetch_prices.py`(표준 라이브러리만) → `site/data/` JSON → main에 직접 커밋.
+2. Cloudflare Pages가 main push마다 `site/`를 배포한다. 브라우저는 같은 도메인의 `site/data/`만 읽고, URL 해시로 사는 화면/결과 화면을 고른다.
+
+- 화면은 순수 HTML/CSS/JS, 런타임 의존성·빌드 없음. DOM·fetch 없는 로직(링크, 한국 시간 날짜, 계산)은 `site/assets/js/lib/`에 두고 Node로 테스트한다.
+- 사는 화면은 `stocks.json` 하나만 읽는다. 결과 화면은 `index.json` + `stocks.json` + `close/<체결일>.json` + `adjust.json`(+ 필요할 때 `inactive.json`).
+- 결과 = 현재가 ÷ (체결가 × 조정 계수) − 1. 조정 계수는 체결일 이후 액면분할 등의 기준가 조정을 곱한 값이다([ADR 0002](docs/adr/0002-price-adjustment.md)).
+
+## 바꾸면 안 되는 것
+
+- **결과 링크가 유일한 저장소다.** `#b=<코드>.<기준일>.<금액>.<이유>.<v>`. 이미 공유된 링크는 계속 같은 결과로 열려야 한다.
+  필드 뜻을 바꾸려면 v를 올리고 v1 해석을 유지한다. 이유 번호의 순서·뜻, 스펙의 테스트 벡터는 고치지 않는다(추가만).
+- **기준일은 한국 시간 기준이다.** 기기 시간대와 무관하게 15:30 전이면 그날, 이후면 다음 날. 체결일은 기준일 이상인 첫 거래일.
+- **`site/data/`는 수집 봇만 쓴다.** 사람·PR이 고치면 CI가 실패한다. 가상 데이터는 `.sample-data/`에 둔다.
+- **날짜 파일을 지우지 않는다.** 그날 체결된 링크가 깨진다. data 스키마는 필드·파일 추가만 한다(옛 날짜 파일은 옛 형식으로 남는다).
+- **data JSON은 결정적으로 쓴다**(키 정렬, 공백 없음). 바뀐 게 없으면 커밋·배포가 생기지 않아야 한다.
+- **결과 계산은 스펙의 계산 벡터와 같아야 한다.** 반올림은 0에서 먼 쪽(JS `Math.round`를 그대로 쓰지 않는다).
+
+## 시세 API에서 확인된 사실
+
+공공데이터포털 "금융위원회_주식시세정보"의 `getStockPriceInfo`(일별 시세).
+
+- 기준일 다음 영업일 13시 이후 하루 1회 공개된다. 오늘 산 기록은 다음 영업일 오후 수집 전까지 체결 대기다.
+- 국내 상장 주식만 있다(2026-09-17 하루 2,870종목). ETF·ETN은 별도 API다.
+- `clpr`(종가)는 원주가다. `vs`(전일 대비)는 거래소 조정 기준가 대비로 보고돼 있어 조정 이벤트 감지에 쓴다.
+  이 동작은 아직 실제 응답으로 확인하지 않았다. 수집기 구현의 첫 작업이 확인이다(`docs/spec/data.md`의 확인 항목).
+- 단축코드는 6자리지만 숫자만은 아니다(예: 우선주 `00781K`). 코드 검증을 숫자 전용으로 만들지 않는다.
+- Claude Code 클라우드 세션에서는 `data.go.kr` 접근이 막혀 있었다(2026-10). 실제 호출 확인은 Actions나 로컬에서 하고, 테스트는 `tests/fixtures/`를 쓴다.
+
+## GitHub Actions·호스팅 주의점
+
+- `schedule` cron은 UTC다(KST = UTC+9). 부하가 높으면 지연된다.
+- `GITHUB_TOKEN`으로 푸시한 커밋은 다른 Actions 워크플로를 트리거하지 않는다. 데이터 커밋에는 CI가 돌지 않고, 배포는 Cloudflare Pages Git 연동이 맡는다.
+- main에는 PR 필수·상태 검사 필수 규칙을 걸지 않는다(봇의 직접 푸시가 막힌다). 사람·Claude의 변경은 그래도 PR로만 한다.
+  비공개 레포의 ruleset은 GitHub Pro 이상에서만 된다.
+- Cloudflare Pages `_headers`는 여러 규칙이 같은 경로에 맞으면 값을 합친다. 캐시 규칙은 경로가 겹치지 않게 쓴다.
+
+## 제품 규칙 (구현이 어기면 안 되는 것)
+
+- 증권앱처럼 보이지 않는다. 국내에서 "가짜 주식앱"은 투자사기 용어라 화면·이름 모두 장난감임이 분명해야 한다.
+- 상승률 순위, 인기 종목, 추천을 넣지 않는다.
+- 모든 화면 하단에 "투자 권유가 아님", "전일 종가 기준, 실시간 아님", 공공데이터 출처를 표기한다.
+- 로그인·쿠키·개인정보 수집이 없다. 분석은 쿠키 없는 Cloudflare Web Analytics만.
+- 카톡·인스타 인앱 브라우저의 모바일이 기준이다. 결과 링크는 3G급에서 2초 안에 보여야 한다.
+- 상승·하락을 색만으로 전달하지 않는다(+/− 기호와 문구 병기). 키보드 포커스, 모션 줄이기, 다크 모드.
+
+## 아직 정하지 않은 것 (임의로 정하지 말고 물어본다)
+
+- 서비스 이름과 도메인(지금은 `<프로젝트>.pages.dev`). 공개 공유 전에 정해야 한다. 퍼진 링크는 그 주소에 묶인다.
+- 라이선스.
+- API 엔드포인트 경로(`_V2` 여부), 페이지당 최대 행 수: API 키를 받은 뒤 실제 호출로 정한다.
+
+## 작업 규칙
+
+- 커밋은 Conventional Commits, 설명은 한국어(`feat(link): ...`). 세부는 `docs/conventions.md`.
+- 요구사항·동작이 바뀌면 `docs/requirements.md`, `docs/spec/`을 같은 PR에서 고친다.
+- 되돌리기 어려운 결정(링크 형식, data 스키마, 호스팅, 런타임 의존성·빌드 도입)은 `docs/adr/`에 ADR로 남긴다.

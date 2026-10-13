@@ -1,0 +1,62 @@
+# 개발 가이드
+
+## 요구 도구
+
+| 도구 | 버전 | 쓰는 곳 |
+|---|---|---|
+| Node.js | 22 이상 (`.nvmrc`) | Biome, JS 테스트 |
+| Python | 3.12 이상 | 수집 스크립트, Python 테스트 |
+| uv 또는 pipx | | `scripts/check.sh`가 고정 버전 ruff·ShellCheck를 실행한다(버전은 그 파일 상단) |
+
+## 명령어
+
+```bash
+scripts/check.sh      # 전체 검증(CI와 동일): shellcheck, ruff, Python 테스트, Biome, JS 테스트
+npm run format        # Biome 자동 수정(포맷, import 정리)
+npm test              # JS 테스트 전체
+
+node --test tests/js/link.test.js                          # JS 테스트 파일 하나
+node --test --test-name-pattern "기준일" tests/js/*.test.js  # 이름으로 골라 실행
+
+PYTHONPATH=scripts python3 -m unittest discover -s tests/python             # Python 테스트 전체
+PYTHONPATH=scripts python3 -m unittest discover -s tests/python -k adjust   # 이름으로 골라 실행
+```
+
+구현이 들어오면 생기는 명령(스펙 기준):
+
+```bash
+python3 scripts/fetch_prices.py --days 10                     # 실제 API로 수집 (DATA_GO_KR_SERVICE_KEY 필요)
+python3 scripts/fetch_prices.py --sample --out .sample-data   # API 키 없이 가상 데이터
+python3 scripts/serve.py --data .sample-data                  # 로컬 미리보기, /data/를 가상 데이터로
+```
+
+Claude Code 클라우드 세션에서는 `data.go.kr` 접근이 막혀 있다(2026-10). 실제 API 확인은 Actions나 로컬에서 하고,
+테스트는 `tests/fixtures/`의 응답 예시를 쓴다.
+
+## 환경변수·Secrets
+
+| 이름 | 어디에 | 설명 |
+|---|---|---|
+| `DATA_GO_KR_SERVICE_KEY` | GitHub Actions Secrets, 로컬 셸 | 공공데이터포털 "금융위원회_주식시세정보"의 디코딩 서비스 키 |
+
+## 처음 한 번 하는 설정
+
+1. **공공데이터 API 키**: 공공데이터포털에서 "금융위원회_주식시세정보"를 활용 신청하고, 디코딩 키를 Actions Secrets `DATA_GO_KR_SERVICE_KEY`에 등록한다.
+2. **Cloudflare Pages**: Pages 프로젝트를 만들어 이 GitHub 레포에 연결한다.
+   - Production branch `main`, Framework preset 없음, Build command 비움, Build output directory `site`.
+   - Build watch paths의 include에 `site/*`를 넣어, 문서·스크립트만 바뀐 커밋은 배포하지 않게 한다.
+   - Web Analytics를 켠다.
+   - 커스텀 도메인은 서비스 이름이 정해지면 붙인다. 공개 공유 전에 정한다. `pages.dev` 주소로 퍼진 링크는 그 주소에 묶이므로,
+     도메인을 붙인 뒤에도 `pages.dev` 프로젝트를 지우지 않는다(N6).
+3. **GitHub 저장소 설정**: [컨벤션의 저장소 설정](conventions.md#github-저장소-설정-손으로-한-번)대로 한다.
+4. **첫 데이터**: 수집 워크플로가 들어오면 수동 실행으로 백필한다(`days` 예: 30).
+
+## 문서 지도
+
+| 문서 | 내용 |
+|---|---|
+| [requirements.md](requirements.md) | 요구사항(ID), 범위, 비기능 요구사항 |
+| [spec/result-link.md](spec/result-link.md) | 결과 링크 형식 v1, 기준일·체결일, 계산·판정, 테스트 벡터 |
+| [spec/data.md](spec/data.md) | data 파일 스키마, 조정 이벤트, 수집 규칙, 워크플로, 캐시 |
+| [conventions.md](conventions.md) | 코드·테스트·Git·PR 규칙 |
+| [adr/](adr/) | 되돌리기 어려운 결정 |
