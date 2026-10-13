@@ -1,0 +1,32 @@
+# 시세·특일 API의 실제 동작 확인(scripts/probe_api.py). 키는 출력하지 않는다.
+# data.go.kr은 Claude Code 클라우드 세션에서 막혀 있어 여기서 돌린다.
+name: probe-api
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/probe_api.py
+      - scripts/fetch_prices.py
+      - .github/workflows/probe-api.yml
+
+concurrency:
+  group: probe-api-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: scripts/probe_api.py
+        env:
+          DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
+        run: python3 scripts/probe_api.py
