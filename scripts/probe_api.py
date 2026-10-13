@@ -211,6 +211,8 @@ def main() -> int:
         return 2
     api = fp.DataGoKr(key)
     today = fp.kst_today()
+    encoded = "예(디코딩해서 씀)" if fp.looks_encoded(key) else "아니오"
+    print(f"키: 길이 {len(key)}, Encoding 키 형태 {encoded}, 정규화 후 길이 {len(api.key)}")
     endpoint = check_endpoints(api, today)
     if endpoint is None:
         print("\n동작하는 시세 엔드포인트가 없어 중단한다.")

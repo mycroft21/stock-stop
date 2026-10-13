@@ -155,6 +155,12 @@ class DataGoKrTest(unittest.TestCase):
         self.assertNotIn("abc", message)
         self.assertEqual(len(http.urls), 1)
 
+    def test_encoding_key_is_not_double_encoded(self):
+        http = FakeHttp(total=1, rows_per_page=1)
+        fp.DataGoKr(" abc%2B%2F%3Ddef ", get=http).quotes("20261008")
+        self.assertIn("serviceKey=abc%2B%2F%3Ddef&", http.urls[0])
+        self.assertFalse(fp.looks_encoded(self.KEY))
+
     def test_http_error_body_is_reported_without_key(self):
         body = (
             b"<OpenAPI_ServiceResponse><cmmMsgHeader>"

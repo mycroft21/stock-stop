@@ -251,6 +251,17 @@ def items_of(body: dict) -> list[dict]:
     return []
 
 
+def looks_encoded(key: str) -> bool:
+    """포털의 Encoding 키(이미 URL 인코딩된 형태)인지. Decoding 키에는 %XX가 없다."""
+    return re.search(r"%[0-9A-Fa-f]{2}", key) is not None
+
+
+def normalize_key(key: str) -> str:
+    """Encoding 키를 넣어도 동작하도록 한 번 디코딩한다. 요청할 때 다시 인코딩한다."""
+    key = key.strip()
+    return urllib.parse.unquote(key) if looks_encoded(key) else key
+
+
 class DataGoKr:
     """공공데이터포털 호출. 키는 로그·오류 메시지에 남기지 않는다."""
 
@@ -260,7 +271,7 @@ class DataGoKr:
         get: HttpGet = http_get,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
-        self.key = key
+        self.key = normalize_key(key)
         self.get = get
         self.sleep = sleep
 
