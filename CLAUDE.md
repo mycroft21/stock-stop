@@ -23,7 +23,10 @@ scripts/check.sh                                   # 전체 검증(CI와 동일)
 npm run format                                     # Biome 자동 수정
 node --test tests/js/<file>.test.js                # JS 테스트 하나 (--test-name-pattern으로 골라 실행)
 PYTHONPATH=scripts python3 -m unittest discover -s tests/python -k <pattern>   # Python 테스트 골라 실행
+python3 scripts/fetch_prices.py --sample --out .sample-data   # 키 없이 가상 data (site/data에는 못 쓴다)
 ```
+
+실제 API(`fetch_prices.py`, `probe_api.py`)는 이 클라우드 세션에서 못 부른다. 확인이 필요하면 probe-api 워크플로를 돌린다.
 
 ruff와 ShellCheck는 레포 의존성이 아니라 `scripts/check.sh`가 고정 버전을 uvx/pipx로 실행한다. 버전을 바꿀 때는 그 파일 상단만 고친다.
 
@@ -35,7 +38,8 @@ ruff와 ShellCheck는 레포 의존성이 아니라 `scripts/check.sh`가 고정
 2. Cloudflare Pages가 main push마다 `site/`를 배포한다. 브라우저는 같은 도메인의 `site/data/`만 읽고, URL 해시로 사는 화면/결과 화면을 고른다.
 
 - 화면은 순수 HTML/CSS/JS, 런타임 의존성·빌드 없음. DOM·fetch 없는 로직(링크, 한국 시간 날짜, 계산)은 `site/assets/js/lib/`에 두고 Node로 테스트한다.
-- 사는 화면은 `stocks.json` 하나만 읽는다. 결과 화면은 `index.json` + `stocks.json` + `close/<체결일>.json` + `adjust.json`(+ 필요할 때 `inactive.json`).
+- 사는 화면은 `stocks.json` + `holidays.json`. 결과 화면은 `index.json` + `stocks.json` + `close/<체결일>.json` + `adjust.json`(+ 필요할 때 `inactive.json`, `holidays.json`).
+- `holidays.json`(특일정보 공휴일 + 근로자의 날 + 연말 휴장일)은 예상 체결일 안내용이다. 체결일 판정에는 쓰지 않는다.
 - 결과 = 현재가 ÷ (체결가 × 조정 계수) − 1. 조정 계수는 체결일 이후 액면분할 등의 기준가 조정을 곱한 값이다([ADR 0002](docs/adr/0002-price-adjustment.md)).
 
 ## 바꾸면 안 되는 것
@@ -57,7 +61,8 @@ ruff와 ShellCheck는 레포 의존성이 아니라 `scripts/check.sh`가 고정
 - `clpr`(종가)는 원주가다. `vs`(전일 대비)는 거래소 조정 기준가 대비로 보고돼 있어 조정 이벤트 감지에 쓴다.
   이 동작은 아직 실제 응답으로 확인하지 않았다. 수집기 구현의 첫 작업이 확인이다(`docs/spec/data.md`의 확인 항목).
 - 단축코드는 6자리지만 숫자만은 아니다(예: 우선주 `00781K`). 코드 검증을 숫자 전용으로 만들지 않는다.
-- Claude Code 클라우드 세션에서는 `data.go.kr` 접근이 막혀 있었다(2026-10). 실제 호출 확인은 Actions나 로컬에서 하고, 테스트는 `tests/fixtures/`를 쓴다.
+- Claude Code 클라우드 세션에서는 `data.go.kr` 접근이 막혀 있었다(2026-10). 실제 호출 확인은 Actions나 로컬에서 하고, 테스트는 가짜 응답을 쓴다.
+- 키는 로그에 남기지 않는다. Actions는 Secret 원문만 가리고 URL 인코딩된 키는 못 가린다(`fetch_prices.redact_url`).
 
 ## GitHub Actions·호스팅 주의점
 
