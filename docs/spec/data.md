@@ -186,13 +186,13 @@ Cloudflare Pages는 배포 때 CDN 캐시를 비우므로 브라우저 캐시만
 `/assets/*`와 HTML에는 규칙을 두지 않는다(Cloudflare Pages 기본값: 매번 재검증). 빌드가 없어 파일명이 고정이라,
 캐시를 길게 두면 배포 직후 새 모듈과 옛 모듈이 섞여 import 오류가 날 수 있다. JS는 몇 개 파일로 유지하고 `modulepreload`로 미리 받는다.
 
-`site/404.html`을 둔다. 없으면 Cloudflare Pages가 사이트를 SPA로 보고 없는 경로(예: 아직 없는 `close/` 파일)에 `index.html`을 200으로 준다.
+`site/404.html`을 둔다(`/r/*`는 `_redirects`가 `index.html`로 보내므로 해당하지 않는다). 없으면 Cloudflare Pages가 사이트를 SPA로 보고 없는 경로(예: 아직 없는 `close/` 파일)에 `index.html`을 200으로 준다.
 화면은 파일이 있는지를 HTTP 상태가 아니라 `index.json`의 날짜로 판단한다.
 
 ## 로컬 미리보기
 
 `site/data`에는 가상 데이터를 넣지 않는다. 로컬 미리보기는 `scripts/serve.py`(표준 라이브러리 HTTP 서버)가 `site/`를 서빙하고,
-`--data DIR`을 주면 `/data/` 요청을 그 폴더(예: `.sample-data`)로 돌린다. `/r/*`에는 `index.html`을 그대로 준다(엣지 함수는 돌리지 않는다).
+`--data DIR`을 주면 `/data/` 요청을 그 폴더(예: `.sample-data`)로 돌린다. `/r/*`(여러 구간 포함)에는 `index.html`을 `text/html; charset=utf-8`로 주고, 그 밖의 없는 경로에는 `404.html`을 404로 준다(운영의 `_redirects`·`404.html`과 같다). Worker는 돌리지 않는다.
 
 ## 용량
 

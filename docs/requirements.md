@@ -5,7 +5,7 @@
 
 > 이 파일이 요구사항의 기준이다. 기획 배경은 Claude Docs 문서 "가짜 주식 매수 웹 — 요구사항과 개발 계획"에 있고,
 > 동작의 세부 규칙은 [spec/result-link.md](spec/result-link.md), [spec/data.md](spec/data.md),
-> [spec/screens.md](spec/screens.md)(화면 상태·문구)에 있다.
+> [spec/screens.md](spec/screens.md)(화면 상태·문구), [spec/share-preview.md](spec/share-preview.md)(공유 미리보기)에 있다.
 
 ## 제품 원칙
 
@@ -65,10 +65,10 @@ R5, R6은 기획 문서의 결과 링크 스펙(예외 규칙)과 정책 결정(
 | N1 | 속도 | 결과 링크는 3G급 환경에서 2초 안에 결과가 보인다. 최초 로드 전송량은 `stocks.json`을 포함해 압축 후 200KB 안팎. 화면은 필요한 data 파일만 읽고, 데이터 요청은 동시에 보낸다. |
 | N2 | 모바일 우선 | 카톡·인스타 내장 브라우저에서 깨지지 않는다. |
 | N3 | 다크 모드·접근성 | 키보드 포커스 표시. 상승·하락은 색과 함께 +/− 기호와 문구로 전달. 모션 줄이기 설정 존중. |
-| N4 | 개인정보 | 로그인·쿠키·수집 없음. 매수 정보는 링크에만 있다. 분석은 쿠키 없는 Cloudflare Web Analytics. |
-| N5 | 공유 미리보기 | 경로 형식 결과 링크는 미리보기에 종목명·수익률·판정을 보인다(금액 제외). 이미지는 판정별 고정 이미지. 해시 형식 링크와 그 밖의 페이지는 고정 미리보기. [ADR 0003](adr/0003-share-preview.md), [spec/share-preview.md](spec/share-preview.md). |
-| N6 | 링크 호환 | 한 번 공유된 결과 링크는 이후 배포에서도 같은 결과로 열린다. |
-| N7 | 운영비 | 0원. Cloudflare Pages와 GitHub Actions 무료 한도 안에서 동작한다. |
+| N4 | 개인정보 | 로그인·쿠키·수집 없음. 매수 기록은 링크에만 있다(경로 형식 링크는 Cloudflare 요청 기록과 Web Analytics 경로 통계에도 남는다. 개인 식별 정보는 없다). 분석은 쿠키 없는 Cloudflare Web Analytics. |
+| N5 | 공유 미리보기 | 경로 형식 결과 링크는 미리보기에 종목명·수익률·판정을 보이고, 제목은 "[가짜 매수]"로 시작한다(금액 제외). 이미지는 판정별 고정 이미지. 해시 형식 링크와 그 밖의 페이지는 고정 미리보기. [ADR 0003](adr/0003-share-preview.md), [spec/share-preview.md](spec/share-preview.md). |
+| N6 | 링크 호환 | 한 번 공유된 결과 링크는 이후 배포에서도 같은 결과로 열린다. 미리보기 Worker가 멈추거나 한도를 넘어도 열린다(미리보기만 고정으로 돌아간다). |
+| N7 | 운영비 | 도메인 비용(연 1~2만원 안팎)만 든다. 나머지는 Cloudflare Pages·Workers와 GitHub Actions 무료 한도 안에서 동작한다. |
 
 ## 2단계: 블라인드 퀴즈
 

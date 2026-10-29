@@ -13,7 +13,7 @@ MVP는 사는 화면과 결과 화면 두 개뿐이다(가상 자금·포트폴�
 | 결과 링크 형식, 기준일·체결일, 계산·판정, 테스트 벡터 | `docs/spec/result-link.md` |
 | data 파일 스키마, 조정 이벤트, 수집 규칙, 캐시 | `docs/spec/data.md` |
 | 화면 상태·문구·동작(사는 화면, 결과 화면, 공유) | `docs/spec/screens.md` |
-| 결과별 공유 미리보기(`/r/*` 엣지 함수) | `docs/spec/share-preview.md` |
+| 결과별 공유 미리보기(`/r/*` Worker) | `docs/spec/share-preview.md` |
 | 코드·테스트·Git·PR 규칙 | `docs/conventions.md` |
 | 되돌리기 어려운 결정 | `docs/adr/` |
 | 기획 배경 | Claude Docs "가짜 주식 매수 웹 — 요구사항과 개발 계획" (https://claude.ai/code/artifact/3411e8d1-75f3-4a0f-9db9-368d14f6e955), 문서 도구로 읽는다 |
@@ -38,7 +38,7 @@ DB 없이 세 조각으로 끝난다([ADR 0001](docs/adr/0001-static-site-and-ho
 
 1. GitHub Actions(평일 14:10·19:10 KST + 수동) → `scripts/fetch_prices.py`(표준 라이브러리만) → `site/data/` JSON → main에 직접 커밋.
 2. Cloudflare Pages가 main push마다 `site/`를 배포한다. 브라우저는 같은 도메인의 `site/data/`만 읽고, 주소(`/r/…` 경로 또는 `#b=` 해시)로 사는 화면/결과 화면을 고른다.
-3. `/r/*` 요청에만 Pages Functions(`functions/r/[id].js`)가 붙어 결과별 OG 태그를 넣는다. 실패해도 페이지는 열린다([ADR 0003](docs/adr/0003-share-preview.md)).
+3. 개인 도메인의 `/r/*` 라우트에 Worker(`workers/preview/`, fail open)가 붙어 결과별 OG 태그만 바꾼다. 페이지는 Pages `_redirects`가 주므로 Worker가 멈춰도 열린다([ADR 0003](docs/adr/0003-share-preview.md)).
 
 - 화면은 순수 HTML/CSS/JS, 런타임 의존성·빌드 없음. DOM·fetch 없는 로직(링크, 한국 시간 날짜, 계산)은 `site/assets/js/lib/`에 두고 Node로 테스트한다.
 - 사는 화면은 `stocks.json` + `holidays.json`. 결과 화면은 `index.json` + `stocks.json` + `close/<체결일>.json` + `adjust.json` + `holidays.json`(+ 필요할 때 `inactive.json`).
@@ -88,7 +88,7 @@ DB 없이 세 조각으로 끝난다([ADR 0001](docs/adr/0001-static-site-and-ho
 
 ## 아직 정하지 않은 것 (임의로 정하지 말고 물어본다)
 
-- 서비스 이름과 도메인(지금은 `<프로젝트>.pages.dev`). 공개 공유 전에 정해야 한다. 퍼진 링크는 그 주소에 묶인다.
+- 서비스 이름과 도메인 이름. 개인 도메인을 사는 것은 정했다(ADR 0003, fail-open Worker에 필요). 공개 공유 전에 정해야 한다. 퍼진 링크는 그 주소에 묶인다.
 - 라이선스.
 - 감자·회생 재상장처럼 기준가를 평가가격으로 다시 정한 조정을 결과 계산에 그대로 반영할지(ADR 0002 "알려진 한계").
 

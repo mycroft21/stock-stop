@@ -9,8 +9,8 @@
 | 위치 | 역할 |
 |---|---|
 | `site/` | 배포 루트(Cloudflare Pages 출력 디렉터리). 여기 있는 것만 배포된다. |
-| `site/assets/js/lib/` | DOM·fetch를 쓰지 않는 순수 로직(링크 해석·생성, 한국 시간 날짜, 결과 계산, 미리보기 문구). Node 테스트 대상. 엣지 함수도 이것을 import한다. |
-| `functions/` | Cloudflare Pages Functions. `/r/*` 미리보기 함수만 있다. 얇게 두고 로직은 `lib/`에 둔다. |
+| `site/assets/js/lib/` | DOM·fetch를 쓰지 않는 순수 로직(링크 해석·생성, 한국 시간 날짜, 결과 계산, 미리보기 문구). Node 테스트 대상. 미리보기 Worker도 이것을 import한다. |
+| `workers/preview/` | 개인 도메인 `/r/*` 라우트의 미리보기 Worker(wrangler로 배포). 얇게 두고 로직은 `lib/`에 둔다. `lib/`은 상대 경로로만 import한다. |
 | `site/assets/js/` | 화면 코드(DOM, fetch). `lib/`을 import한다. |
 | `site/data/` | 수집 봇 전용. 손대지 않는다. |
 | `scripts/` | 수집·로컬 서버·검증 스크립트. |

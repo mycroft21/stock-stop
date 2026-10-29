@@ -50,8 +50,10 @@ Claude Code 클라우드 세션에서는 `data.go.kr` 접근이 막혀 있다(20
 2. **Cloudflare Pages**: Pages 프로젝트를 만들어 이 GitHub 레포에 연결한다.
    - Production branch `main`, Framework preset 없음, Build command 비움, Build output directory `site`.
    - Build watch paths의 include에 `site/*`를 넣어, 문서·스크립트만 바뀐 커밋은 배포하지 않게 한다.
+   - 미리보기 Worker(`workers/preview/`)는 Pages와 따로 배포한다(Workers Builds 또는 Actions + wrangler, ADR 0003 "확인할 것").
+     `workers/*`와 `site/assets/js/lib/*`가 바뀐 커밋에서 배포되게 한다. 라우트 `<도메인>/r/*`, 한도 초과 시 fail open.
    - Web Analytics를 켠다.
-   - 커스텀 도메인은 서비스 이름이 정해지면 붙인다. 공개 공유 전에 정한다. `pages.dev` 주소로 퍼진 링크는 그 주소에 묶이므로,
+   - 커스텀 도메인(구입하기로 함, ADR 0003)은 서비스 이름이 정해지면 Cloudflare에 연결해 붙인다. 공개 공유 전에 정한다. `pages.dev` 주소로 퍼진 링크는 그 주소에 묶이므로,
      도메인을 붙인 뒤에도 `pages.dev` 프로젝트를 지우지 않는다(N6).
 3. **GitHub 저장소 설정**: [컨벤션의 저장소 설정](conventions.md#github-저장소-설정-손으로-한-번)대로 한다.
 4. **API 확인**: Actions → probe-api → Run workflow. 결과는 실행 로그에 있다.
@@ -65,6 +67,6 @@ Claude Code 클라우드 세션에서는 `data.go.kr` 접근이 막혀 있다(20
 | [spec/result-link.md](spec/result-link.md) | 결과 링크 형식 v1, 기준일·체결일, 계산·판정, 테스트 벡터 |
 | [spec/data.md](spec/data.md) | data 파일 스키마, 조정 이벤트, 수집 규칙, 워크플로, 캐시 |
 | [spec/screens.md](spec/screens.md) | 사는 화면·결과 화면의 상태, 문구, 데이터 받기, 공유 |
-| [spec/share-preview.md](spec/share-preview.md) | `/r/*` 엣지 함수의 결과별 OG 태그 |
+| [spec/share-preview.md](spec/share-preview.md) | `/r/*` 미리보기 Worker의 결과별 OG 태그 |
 | [conventions.md](conventions.md) | 코드·테스트·Git·PR 규칙 |
 | [adr/](adr/) | 되돌리기 어려운 결정 |
