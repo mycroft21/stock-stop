@@ -13,6 +13,7 @@ MVP는 사는 화면과 결과 화면 두 개뿐이다(가상 자금·포트폴�
 | 결과 링크 형식, 기준일·체결일, 계산·판정, 테스트 벡터 | `docs/spec/result-link.md` |
 | data 파일 스키마, 조정 이벤트, 수집 규칙, 캐시 | `docs/spec/data.md` |
 | 화면 상태·문구·동작(사는 화면, 결과 화면, 공유) | `docs/spec/screens.md` |
+| 결과별 공유 미리보기(`/r/*` 엣지 함수) | `docs/spec/share-preview.md` |
 | 코드·테스트·Git·PR 규칙 | `docs/conventions.md` |
 | 되돌리기 어려운 결정 | `docs/adr/` |
 | 기획 배경 | Claude Docs "가짜 주식 매수 웹 — 요구사항과 개발 계획" (https://claude.ai/code/artifact/3411e8d1-75f3-4a0f-9db9-368d14f6e955), 문서 도구로 읽는다 |
@@ -33,10 +34,11 @@ ruff와 ShellCheck는 레포 의존성이 아니라 `scripts/check.sh`가 고정
 
 ## 구조
 
-서버·DB 없이 두 조각으로 끝난다([ADR 0001](docs/adr/0001-static-site-and-hosting.md)).
+DB 없이 세 조각으로 끝난다([ADR 0001](docs/adr/0001-static-site-and-hosting.md)).
 
 1. GitHub Actions(평일 14:10·19:10 KST + 수동) → `scripts/fetch_prices.py`(표준 라이브러리만) → `site/data/` JSON → main에 직접 커밋.
-2. Cloudflare Pages가 main push마다 `site/`를 배포한다. 브라우저는 같은 도메인의 `site/data/`만 읽고, URL 해시로 사는 화면/결과 화면을 고른다.
+2. Cloudflare Pages가 main push마다 `site/`를 배포한다. 브라우저는 같은 도메인의 `site/data/`만 읽고, 주소(`/r/…` 경로 또는 `#b=` 해시)로 사는 화면/결과 화면을 고른다.
+3. `/r/*` 요청에만 Pages Functions(`functions/r/[id].js`)가 붙어 결과별 OG 태그를 넣는다. 실패해도 페이지는 열린다([ADR 0003](docs/adr/0003-share-preview.md)).
 
 - 화면은 순수 HTML/CSS/JS, 런타임 의존성·빌드 없음. DOM·fetch 없는 로직(링크, 한국 시간 날짜, 계산)은 `site/assets/js/lib/`에 두고 Node로 테스트한다.
 - 사는 화면은 `stocks.json` + `holidays.json`. 결과 화면은 `index.json` + `stocks.json` + `close/<체결일>.json` + `adjust.json` + `holidays.json`(+ 필요할 때 `inactive.json`).
@@ -46,7 +48,7 @@ ruff와 ShellCheck는 레포 의존성이 아니라 `scripts/check.sh`가 고정
 
 ## 바꾸면 안 되는 것
 
-- **결과 링크가 유일한 저장소다.** `#b=<코드>.<기준일>.<금액>.<이유>.<v>`. 이미 공유된 링크는 계속 같은 결과로 열려야 한다.
+- **결과 링크가 유일한 저장소다.** `/r/<코드>.<기준일>.<금액>.<이유>.<v>`(새 링크) 또는 `#b=<같은 본문>`(처음 형식, 계속 지원). 이미 공유된 링크는 계속 같은 결과로 열려야 한다.
   필드 뜻을 바꾸려면 v를 올리고 v1 해석을 유지한다. 이유 번호의 순서·뜻, 스펙의 테스트 벡터는 고치지 않는다(추가만).
 - **기준일은 한국 시간 기준이다.** 기기 시간대와 무관하게 15:30 전이면 그날, 이후면 다음 날. 체결일은 기준일 이상인 첫 거래일.
 - **`site/data/`는 수집 봇만 쓴다.** 사람·PR이 고치면 CI가 실패한다. 가상 데이터는 `.sample-data/`에 둔다.

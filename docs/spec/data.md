@@ -192,7 +192,7 @@ Cloudflare Pages는 배포 때 CDN 캐시를 비우므로 브라우저 캐시만
 ## 로컬 미리보기
 
 `site/data`에는 가상 데이터를 넣지 않는다. 로컬 미리보기는 `scripts/serve.py`(표준 라이브러리 HTTP 서버)가 `site/`를 서빙하고,
-`--data DIR`을 주면 `/data/` 요청을 그 폴더(예: `.sample-data`)로 돌린다.
+`--data DIR`을 주면 `/data/` 요청을 그 폴더(예: `.sample-data`)로 돌린다. `/r/*`에는 `index.html`을 그대로 준다(엣지 함수는 돌리지 않는다).
 
 ## 용량
 
