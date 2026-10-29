@@ -12,6 +12,7 @@ MVP는 사는 화면과 결과 화면 두 개뿐이다(가상 자금·포트폴�
 | 요구사항(ID: B·R·C·N·Q) | `docs/requirements.md` — 요구사항의 기준 |
 | 결과 링크 형식, 기준일·체결일, 계산·판정, 테스트 벡터 | `docs/spec/result-link.md` |
 | data 파일 스키마, 조정 이벤트, 수집 규칙, 캐시 | `docs/spec/data.md` |
+| 화면 상태·문구·동작(사는 화면, 결과 화면, 공유) | `docs/spec/screens.md` |
 | 코드·테스트·Git·PR 규칙 | `docs/conventions.md` |
 | 되돌리기 어려운 결정 | `docs/adr/` |
 | 기획 배경 | Claude Docs "가짜 주식 매수 웹 — 요구사항과 개발 계획" (https://claude.ai/code/artifact/3411e8d1-75f3-4a0f-9db9-368d14f6e955), 문서 도구로 읽는다 |
@@ -38,7 +39,8 @@ ruff와 ShellCheck는 레포 의존성이 아니라 `scripts/check.sh`가 고정
 2. Cloudflare Pages가 main push마다 `site/`를 배포한다. 브라우저는 같은 도메인의 `site/data/`만 읽고, URL 해시로 사는 화면/결과 화면을 고른다.
 
 - 화면은 순수 HTML/CSS/JS, 런타임 의존성·빌드 없음. DOM·fetch 없는 로직(링크, 한국 시간 날짜, 계산)은 `site/assets/js/lib/`에 두고 Node로 테스트한다.
-- 사는 화면은 `stocks.json` + `holidays.json`. 결과 화면은 `index.json` + `stocks.json` + `close/<체결일>.json` + `adjust.json`(+ 필요할 때 `inactive.json`, `holidays.json`).
+- 사는 화면은 `stocks.json` + `holidays.json`. 결과 화면은 `index.json` + `stocks.json` + `close/<체결일>.json` + `adjust.json` + `holidays.json`(+ 필요할 때 `inactive.json`).
+- 가짜 영수증은 결과 화면의 체결 대기 상태다. 사면 주소가 결과 링크로 바뀐다. 시각 톤은 미정이라 최소 스타일로만 만든다.
 - `holidays.json`(특일정보 공휴일 + 근로자의 날 + 연말 휴장일)은 예상 체결일 안내용이다. 체결일 판정에는 쓰지 않는다.
 - 결과 = 현재가 ÷ (체결가 × 조정 계수) − 1. 조정 계수는 체결일 이후 액면분할 등의 기준가 조정을 곱한 값이다([ADR 0002](docs/adr/0002-price-adjustment.md)).
 
@@ -56,7 +58,7 @@ ruff와 ShellCheck는 레포 의존성이 아니라 `scripts/check.sh`가 고정
 
 공공데이터포털 "금융위원회_주식시세정보"의 `getStockPriceInfo`(일별 시세).
 
-- 기준일 다음 영업일 13시 이후 하루 1회 공개된다. 오늘 산 기록은 다음 영업일 오후 수집 전까지 체결 대기다.
+- 기준일 다음 영업일 13시 이후 하루 1회 공개된다. 오늘 산 기록은 다음 영업일 수집 전까지 체결 대기다(예약 수집은 실제로 4~6시간 늦게 돈다).
 - 국내 상장 주식만 있다(2026-09-17 하루 2,870종목). ETF·ETN은 별도 API다.
 - 엔드포인트는 V2(`.../GetStockSecuritiesInfoService_V2/getStockPriceInfo_V2`)만 쓸 수 있다. `numOfRows=5000`이면 하루치가 한 번에 온다.
 - `clpr`(종가)는 원주가다. `vs`(전일 대비)는 거래소 조정 기준가 대비다(카카오 분할로 확인). 거래정지 종목은 `vs` 0으로 목록에 남는다.

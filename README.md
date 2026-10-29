@@ -8,7 +8,7 @@
 ## 문서
 
 - [요구사항](docs/requirements.md)
-- 스펙: [결과 링크](docs/spec/result-link.md), [시세 데이터](docs/spec/data.md)
+- 스펙: [결과 링크](docs/spec/result-link.md), [시세 데이터](docs/spec/data.md), [화면](docs/spec/screens.md)
 - [컨벤션](docs/conventions.md), [개발 가이드](docs/development.md), [결정 기록(ADR)](docs/adr/)
 
 ## 시작

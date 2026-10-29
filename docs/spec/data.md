@@ -34,10 +34,10 @@
 | `close/YYYYMMDD.json` | 그날 전 종목 종가 | 결과(체결일) |
 | `adjust.json` | 종목별 가격 조정 이벤트 | 결과 |
 | `inactive.json` | 최신 거래일 목록에서 빠진 종목의 마지막 정보 | 결과(필요할 때만) |
-| `holidays.json` | 평일 휴장일(참고용) | 사는(예상 체결일), 결과(체결 대기 안내) |
+| `holidays.json` | 평일 휴장일(참고용) | 사는(예상 체결일), 결과(체결 대기·체결 완료 안내) |
 
 사는 화면은 `stocks.json`과 `holidays.json`을 읽는다. 결과 화면은 `index.json`, `stocks.json`, `close/<체결일>.json`,
-`adjust.json`을 읽고, 체결 대기일 때만 `holidays.json`을 읽는다.
+`adjust.json`, `holidays.json`을 읽는다(`holidays.json`은 체결 대기·체결 완료 안내에만 쓴다).
 `adjust.json`, `inactive.json`, `holidays.json`은 내용이 없어도 `{}`로 항상 있다.
 
 ### index.json
@@ -72,7 +72,7 @@
 ### adjust.json
 
 ```json
-{"035720":[["20210415",111600,558000]]}
+{"035720":[["20210415",112000,558000]]}
 ```
 
 - 종목별 [날짜, 조정 기준가, 직전 종가] 목록, 날짜 오름차순. 계수 = 조정 기준가 ÷ 직전 종가.
@@ -156,7 +156,7 @@ API의 `vs`는 이 조정 기준가 대비 등락으로 보고돼 있으므로 �
 
 ## API 확인
 
-`scripts/probe_api.py`가 위 "구현 첫 작업에서 확인할 것"과 엔드포인트·페이지 크기, 최근 60일 전수 점검(조정 이벤트,
+`scripts/probe_api.py`가 위 "실제 응답으로 확인한 것"과 엔드포인트·페이지 크기, 최근 60일 전수 점검(조정 이벤트,
 목록 변화, 형식 오류), 특일정보, 수집기 실제 실행을 한 번에 확인한다. data.go.kr은 Claude Code 클라우드 세션에서 막혀
 있어서 `.github/workflows/probe-api.yml`로 돌린다(관련 파일을 바꾼 PR, 또는 수동 실행). 키는 출력하지 않는다.
 
@@ -164,6 +164,7 @@ API의 `vs`는 이 조정 기준가 대비 등락으로 보고돼 있으므로 �
 
 - 평일 14:10, 19:10 KST(`cron: "10 5,10 * * 1-5"`, UTC 기준) + 수동 실행(`days` 입력).
 - `permissions: contents: write`. Secrets: `DATA_GO_KR_SERVICE_KEY`.
+- 예약 실행은 실제로 4~6시간 늦게 시작하고(14:10 → 18:40~20:15 KST), 가끔 건너뛴다(2026-10 관측). 화면은 공개 시각을 약속하지 않는다.
 - 실행이 겹치지 않게 `concurrency: { group: update-prices, cancel-in-progress: false }`. 비공개 레포는 Actions 분 한도가 있어
   수집 단계 12분, job 20분으로 제한한다. 수집 단계가 시간을 넘겨도 앞에서 쓴 날짜는 커밋한다.
 - main에서만 돈다. 다른 브랜치에서 수동 실행하면 job을 건너뛴다.
@@ -184,6 +185,9 @@ Cloudflare Pages는 배포 때 CDN 캐시를 비우므로 브라우저 캐시만
 
 `/assets/*`와 HTML에는 규칙을 두지 않는다(Cloudflare Pages 기본값: 매번 재검증). 빌드가 없어 파일명이 고정이라,
 캐시를 길게 두면 배포 직후 새 모듈과 옛 모듈이 섞여 import 오류가 날 수 있다. JS는 몇 개 파일로 유지하고 `modulepreload`로 미리 받는다.
+
+`site/404.html`을 둔다. 없으면 Cloudflare Pages가 사이트를 SPA로 보고 없는 경로(예: 아직 없는 `close/` 파일)에 `index.html`을 200으로 준다.
+화면은 파일이 있는지를 HTTP 상태가 아니라 `index.json`의 날짜로 판단한다.
 
 ## 로컬 미리보기
 
