@@ -21,7 +21,8 @@
    결과 계산은 지금처럼 브라우저가 한다.
 3. **미리보기는 개인 도메인의 Workers 라우트 `<도메인>/r/*`에 붙인 Worker가 만든다.** Pages Functions는 쓰지 않는다.
    - 라우트의 한도 초과 동작을 **fail open**으로 둔다. 한도를 넘으면 Worker를 건너뛰고 Pages가 바로 응답한다(2번).
-   - Worker는 원본(Pages)의 응답을 받아 OG 태그만 바꾼다. 예외가 나면 `passThroughOnException`으로 원본 그대로 넘긴다.
+   - Worker는 **미리보기 수집기(User-Agent)의 GET 요청만** 처리한다. 사람의 요청은 바로 원본으로 넘겨, CPU 초과(fail open이 덮지 않는다)·예외·지연이 사람에게 닿지 않는다.
+   - 수집기 요청은 원본(Pages)의 응답을 받아 OG 태그만 바꾼다. 예외가 나면 원본 그대로 넘긴다. 수집기가 CPU 초과로 오류를 받으면 그 카드만 기본값보다 못해진다.
    - 어떤 경우든 미리보기만 고정으로 돌아가고 링크는 열린다.
 4. **개인 도메인을 공개 전에 산다**(연 1~2만원 안팎). fail-open 라우트는 Cloudflare에 연결한 도메인에서만 쓸 수 있다.
    운영비 0원 목표(N7)에서 도메인 비용만 예외로 둔다. 도메인 이름은 서비스 이름과 함께 정한다(CLAUDE.md "아직 정하지 않은 것").
@@ -37,8 +38,10 @@
 
 ## 확인할 것 (이 세션에서 Cloudflare 문서를 열지 못했다)
 
-- Workers Free 한도(하루 요청 10만 회, 요청당 CPU 10ms로 알고 있다)와, 라우트 fail-open이 Free 플랜에서 되는지.
-- CPU 시간 초과(1102)도 fail-open이나 `passThroughOnException`으로 원본에 넘어가는지. 아니라면 CPU 예산을 크게 남기도록 설계한다(파싱 측정).
+- Workers Free 한도(하루 요청 10만 회, 요청당 CPU 10ms로 알고 있다. 계정 전체에 걸린다)와, 라우트 fail-open이 Free 플랜에서 되는지.
+  사람 요청도 Worker 호출 수에는 들어간다(바로 넘기므로 CPU는 거의 쓰지 않는다).
+- fail open을 wrangler로 설정할 수 있는지, 다시 배포해도 유지되는지.
+- 수집기 요청의 CPU 시간(stocks·close 파싱 포함). CPU 초과(1102)는 fail open이 덮지 않는 것으로 알려져 사람 요청은 처리하지 않기로 했다.
 - `_redirects`의 `/r/* /index.html 200`이 끝 `/`·여러 구간 경로에도 맞는지, `index.html`의 pretty URL 처리와 부딪히지 않는지.
 - Worker 배포 방법: Cloudflare Workers Builds(Git 연동) 또는 GitHub Actions + wrangler + API 토큰. 함수만 바꾼 커밋도 배포되게 경로를 설정한다.
 - Workers 런타임에서 `Intl`의 `Asia/Seoul` 시간대가 되는지(`lib/`의 한국 시간 계산을 그대로 쓴다).
@@ -59,6 +62,8 @@
   - 링크가 서버에 오므로 Cloudflare 요청 기록과 Web Analytics의 경로 통계에 링크 본문(종목·기준일·금액)이 남는다.
     개인을 식별하는 정보는 아니다. Worker는 URL과 본문을 로그에 쓰지 않는다. N4를 고친다.
   - 미리보기가 금액을 보이지 않아도, 말풍선에 보이는 링크 주소에는 금액이 그대로 있다.
-  - pages.dev 주소와 Pages 미리보기 배포에는 Worker가 없어 고정 미리보기다.
+  - pages.dev 주소와 Pages 미리보기 배포에는 Worker가 없어 고정 미리보기다. 화면은 링크를 정식 origin 상수(개인 도메인)로 만들므로,
+    pages.dev에서 산 사람의 링크도 개인 도메인 주소가 된다.
+  - 목록에 없는 수집기는 기본 미리보기를 본다.
 - ADR 0001과의 관계: 1번 "서버 없이, 해시에만 담는다"는 이 ADR로 "DB 없이, 경로(새 링크)나 해시에 담는다"로 바뀐다.
-  6번 "빌드 없음"은 사이트에 대해 그대로다. Worker 번들은 wrangler가 만든다.
+  3번 "호스팅은 Cloudflare Pages"는 그대로이고 Worker가 하나 더해진다. 6번 "빌드 없음"은 사이트에 대해 그대로다. Worker 번들은 wrangler가 만든다.

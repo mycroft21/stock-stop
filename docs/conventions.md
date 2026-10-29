@@ -20,6 +20,8 @@
 ## JavaScript
 
 - 브라우저 표준 ES 모듈(ES2022)만 쓴다. 런타임 의존성, 프레임워크, 빌드가 없다. 필요해지면 ADR로 정한다.
+  예외: 미리보기 Worker(`workers/preview/`)는 wrangler가 번들한다([ADR 0003](adr/0003-share-preview.md)).
+- `lib/` 모듈은 서로 상대 경로로만 import하고, 최상위에 바로 실행되는 코드를 두지 않는다(Worker도 import한다).
 - 포맷·린트는 Biome(`biome.json`): 2칸 들여쓰기, 큰따옴표, 줄 100자.
 - 파일명 kebab-case, 함수·변수 camelCase, 상수 UPPER_SNAKE_CASE.
 - 날짜는 `YYYYMMDD` 문자열로 다루고, 한국 시간 변환은 `lib/`의 한 곳에서만 한다.
