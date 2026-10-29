@@ -64,5 +64,6 @@ Claude Code 클라우드 세션에서는 `data.go.kr` 접근이 막혀 있다(20
 | [requirements.md](requirements.md) | 요구사항(ID), 범위, 비기능 요구사항 |
 | [spec/result-link.md](spec/result-link.md) | 결과 링크 형식 v1, 기준일·체결일, 계산·판정, 테스트 벡터 |
 | [spec/data.md](spec/data.md) | data 파일 스키마, 조정 이벤트, 수집 규칙, 워크플로, 캐시 |
+| [spec/screens.md](spec/screens.md) | 사는 화면·결과 화면의 상태, 문구, 데이터 받기, 공유 |
 | [conventions.md](conventions.md) | 코드·테스트·Git·PR 규칙 |
 | [adr/](adr/) | 되돌리기 어려운 결정 |

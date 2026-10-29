@@ -58,12 +58,12 @@ https://<도메인>/#b=<코드>.<기준일>.<금액>.<이유>.<v>
 
 ## 결과 해석 (링크를 열 때)
 
-읽는 파일은 `index.json`, `stocks.json`, `close/<체결일>.json`, `adjust.json`이고 `inactive.json`은 필요할 때만 읽는다.
-스키마는 [data.md](data.md). 3G에서 2초 안에 보이도록(N1) `index.json`, `stocks.json`, `adjust.json`, `holidays.json`,
-`close/<기준일>.json`을 처음부터 동시에 요청한다(체결일은 대개 기준일이다. `holidays.json`은 1KB 안팎이다). 체결일이 기준일과 다를 때만 `close/<체결일>.json`을 한 번 더 요청한다.
+읽는 파일은 `index.json`, `stocks.json`, `adjust.json`, `inactive.json`, `close/<체결일>.json`이고, `holidays.json`은
+체결 대기·체결 완료 안내에만 쓴다. 스키마는 [data.md](data.md). 요청 순서, 미리 요청, 시간 제한, 시점 묶음은
+[screens.md 결과 화면의 데이터 받기](screens.md#데이터-받기-1)에 있다(N1).
 
-1. **링크 해석.** 실패하면 형식 오류 화면. data 파일을 하나라도 받지 못하면(네트워크 오류, 404, JSON 오류)
-   "불러오지 못했어요" + 다시 시도 버튼. `index.json`의 `v`가 1이 아니면 "잠시 후 다시 열어 주세요".
+1. **링크 해석.** 실패하면 형식 오류 화면. 필수 파일(위 목록에서 `holidays.json`을 뺀 것)을 하나라도 받지 못하면(네트워크 오류,
+   시간 초과, JSON 오류) "불러오지 못했어요" + 다시 시도 버튼. `index.json`의 `v`가 1이 아니면 새 버전 안내 + 다시 열기.
 2. **체결일.** `index.json`의 거래일 중 기준일 이상인 첫 날짜.
    - 기준일이 `index.json`의 첫 날짜보다 이르면 "이 날짜의 시세 자료가 없어요".
    - 그런 날짜가 아직 없으면 **체결 대기**(R1). 이때 `holidays.json`으로 예상 체결일(기준일 이상인 첫 평일 중 휴장일이
