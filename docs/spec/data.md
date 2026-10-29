@@ -34,10 +34,10 @@
 | `close/YYYYMMDD.json` | 그날 전 종목 종가 | 결과(체결일) |
 | `adjust.json` | 종목별 가격 조정 이벤트 | 결과 |
 | `inactive.json` | 최신 거래일 목록에서 빠진 종목의 마지막 정보 | 결과(필요할 때만) |
-| `holidays.json` | 평일 휴장일(참고용) | 사는(예상 체결일), 결과(체결 대기 안내) |
+| `holidays.json` | 평일 휴장일(참고용) | 사는(예상 체결일), 결과(체결 대기·체결 완료 안내) |
 
 사는 화면은 `stocks.json`과 `holidays.json`을 읽는다. 결과 화면은 `index.json`, `stocks.json`, `close/<체결일>.json`,
-`adjust.json`을 읽고, 체결 대기일 때만 `holidays.json`을 읽는다.
+`adjust.json`, `holidays.json`을 읽는다(`holidays.json`은 체결 대기·체결 완료 안내에만 쓴다).
 `adjust.json`, `inactive.json`, `holidays.json`은 내용이 없어도 `{}`로 항상 있다.
 
 ### index.json
