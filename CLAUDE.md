@@ -15,6 +15,7 @@ MVP는 사는 화면과 결과 화면 두 개뿐이다(가상 자금·포트폴�
 | 화면 상태·문구·동작(사는 화면, 결과 화면, 공유) | `docs/spec/screens.md` |
 | 서버 응답 규칙, 캐시 헤더, 결과별 공유 미리보기(`/r/*`) | `docs/spec/share-preview.md` |
 | 신선도 목표, 수집 시각, 실패 알림 | `docs/spec/operations.md` |
+| 그때 샀다면(`/w/` 가정 링크) | `docs/spec/what-if.md` |
 | 코드·테스트·Git·PR 규칙 | `docs/conventions.md` |
 | 되돌리기 어려운 결정 | `docs/adr/` |
 | 기획 배경 | Claude Docs "가짜 주식 매수 웹 — 요구사항과 개발 계획" (https://claude.ai/code/artifact/3411e8d1-75f3-4a0f-9db9-368d14f6e955), 문서 도구로 읽는다 |
