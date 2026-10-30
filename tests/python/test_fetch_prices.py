@@ -461,3 +461,65 @@ class MainTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BackfillTest(unittest.TestCase):
+    """과거 백필: 최신 달부터 한 달씩, 한 달은 다 받았을 때만 쓴다."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        # 2026-10-05(월)부터 있는 저장소
+        days = {}
+        for i, day in enumerate(fp.weekdays(dt.date(2026, 8, 3), dt.date(2026, 10, 9))):
+            days[day] = {c: 1000 + i for c in codes()}
+        self.market = Market(days)
+        store = fp.Store(self.root)
+        fp.collect(store, self.market, [d for d in days if d >= "20261005"], log=lambda _: None)
+        self.market.calls.clear()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_fills_newest_month_first_and_records_cursor(self):
+        store = fp.Store(self.root)
+        report = fp.backfill(store, self.market, log=lambda _: None)
+        self.assertIsNone(report.error)
+        self.assertEqual(store.dates[0], "20260803")
+        # 2026-10-05의 직전 종가가 생겨 다시 받았고, 가짜 이벤트가 생기지 않았다
+        self.assertIn("20261005", self.market.calls)
+        self.assertEqual(fp.Store(self.root).adjust, {})
+        self.assertEqual(fp.Store(self.root).history_start, None)
+        self.assertEqual(fp.Store(self.root).backfill_before, "20251005")
+
+    def test_failed_month_writes_nothing_of_that_month(self):
+        def flaky(date):
+            if date == "20260820":
+                raise fp.CollectError("시간 초과")
+            return self.market(date)
+
+        store = fp.Store(self.root)
+        report = fp.backfill(store, flaky, log=lambda _: None)
+        self.assertIn("202608", report.error)
+        saved = fp.Store(self.root)
+        self.assertEqual(saved.dates[0], "20260901")  # 9월은 다 썼고 8월은 하나도 안 씀
+        self.assertEqual(saved.backfill_before, "20260901")
+        self.assertEqual(saved.pending, set())
+        # 다음 실행은 8월부터 다시
+        report = fp.backfill(saved, self.market, log=lambda _: None)
+        self.assertIsNone(report.error)
+        self.assertEqual(fp.Store(self.root).dates[0], "20260803")
+
+    def test_empty_year_marks_history_start(self):
+        store = fp.Store(self.root)
+        fp.backfill(store, self.market, log=lambda _: None)  # 8월까지 채움, 커서는 1년 앞
+        store = fp.Store(self.root)
+        store.backfill_before = "20260803"
+        store.save()
+        fp.backfill(fp.Store(self.root), self.market, log=lambda _: None)  # 그 앞 1년은 비어 있다
+        saved = fp.Store(self.root)
+        self.assertEqual(saved.history_start, "20260803")
+        self.assertIsNone(saved.backfill_before)
+        calls = len(self.market.calls)
+        fp.backfill(saved, self.market, log=lambda _: None)
+        self.assertEqual(len(self.market.calls), calls)  # 더는 부르지 않는다

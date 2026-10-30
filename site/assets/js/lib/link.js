@@ -2,7 +2,7 @@
 import { isRealDate } from "./kst.js";
 
 export const ORIGIN = "https://stock-stop.duckdns.org";
-export const SERVICE_NAME = "가짜 매수 장난감"; // 서비스 이름 미정(CLAUDE.md "아직 정하지 않은 것")
+export const SERVICE_NAME = "가짜 매수"; // 서비스 이름 미정(CLAUDE.md "아직 정하지 않은 것")
 
 /** 이유 번호 → 문구. 순서·뜻을 바꾸지 않는다(추가만). */
 export const REASONS = [

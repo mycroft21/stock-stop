@@ -542,7 +542,7 @@ async function showResult(link, noCache = false) {
     firstDraw = false;
   };
   const t = today();
-  const titleFor = (named) => `${named?.name ?? link.code} 가짜 매수 · ${SERVICE_NAME}`;
+  const titleFor = (named) => `${named?.name ?? link.code} · ${SERVICE_NAME}`;
 
   if (link.date > addDays(t, 1)) {
     draw(messageScreen("아직 오지 않은 날짜의 링크예요", null, buyAgainButton()), SERVICE_NAME);

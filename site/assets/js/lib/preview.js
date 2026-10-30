@@ -4,14 +4,13 @@ import { dateText, pctText } from "./format.js";
 import { isRealDate } from "./kst.js";
 import { ORIGIN, SERVICE_NAME } from "./link.js";
 
-export const OG_IMAGE_DIR = "/assets/og/img1";
+export const OG_IMAGE_DIR = "/assets/og/img2";
 
 const IMAGES = { good: "result-good.png", even: "result-even.png", missed: "result-missed.png" };
 
 export const DEFAULT_TAGS = {
-  title: `[가짜 매수] ${SERVICE_NAME}`,
-  description:
-    "가짜 매수 장난감 · 사고 싶었던 주식을 가짜로 사 두고 나중에 참길 잘했는지 확인해요 · 투자 권유 아님",
+  title: SERVICE_NAME,
+  description: "사고 싶었던 주식을 가짜로 사 두고, 나중에 실제 종가로 확인해요 · 투자 권유 아님",
   image: `${ORIGIN}${OG_IMAGE_DIR}/default.png`,
 };
 
@@ -34,7 +33,7 @@ export function previewTags({ link, body, d, resolved, today }) {
     const verdict = VERDICT_TEXT[resolved.verdict];
     return {
       title: `[가짜 매수] ${name} 참았더니 ${pctText(resolved.pctHundredths)}, ${verdict}`,
-      description: `가짜 매수 장난감 · ${dateText(resolved.current.date, today)} 종가 기준 · 투자 권유 아님`,
+      description: `${dateText(resolved.current.date, today)} 종가 기준 · 투자 권유 아님`,
       image: `${ORIGIN}${OG_IMAGE_DIR}/${IMAGES[resolved.verdict]}`,
       url,
     };
@@ -42,7 +41,7 @@ export function previewTags({ link, body, d, resolved, today }) {
   if (resolved.state === "pending" || resolved.state === "filled") {
     return {
       title: `[가짜 매수] ${name} 가짜로 샀어요. 참길 잘했을까요?`,
-      description: "가짜 매수 장난감 · 결과가 나오면 이 링크에서 볼 수 있어요 · 투자 권유 아님",
+      description: "결과가 나오면 이 링크에서 볼 수 있어요 · 투자 권유 아님",
       image: `${ORIGIN}${OG_IMAGE_DIR}/pending.png`,
       url,
     };

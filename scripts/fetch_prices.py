@@ -136,6 +136,10 @@ class Store:
         self.dates: list[str] = sorted(index["dates"])
         # 다시 받아야 하는데 아직 못 받은 날짜. 실패해도 다음 실행이 이어서 받도록 남긴다.
         self.pending: set[str] = set(index.get("pending", []))
+        # 과거 백필(--backfill): 다음에 받을 구간의 끝(이 날짜 미만)과,
+        # 더 이전 자료가 없다고 확인한 첫 날짜
+        self.backfill_before: str | None = index.get("backfill_before")
+        self.history_start: str | None = index.get("history_start")
         self.stocks: dict | None = read_json(root / "stocks.json", None)
         self.adjust: dict[str, list[list]] = read_json(root / "adjust.json", {})
         self.inactive: dict[str, list] = read_json(root / "inactive.json", {})
@@ -208,6 +212,10 @@ class Store:
         index: dict[str, object] = {"dates": self.dates, "v": SCHEMA_VERSION}
         if self.pending:
             index["pending"] = sorted(self.pending)
+        if self.backfill_before:
+            index["backfill_before"] = self.backfill_before
+        if self.history_start:
+            index["history_start"] = self.history_start
         write_if_changed(self.root / "index.json", index)
         if self.stocks is not None:
             write_if_changed(self.root / "stocks.json", self.stocks)
@@ -572,6 +580,83 @@ def collect(
     return report
 
 
+def month_chunks(start: dt.date, end: dt.date) -> list[tuple[dt.date, dt.date]]:
+    """[start, end)를 달 단위 [시작, 끝)으로 나눠 최신 달부터 돌려준다."""
+    chunks = []
+    hi = end
+    while hi > start:
+        lo = max(start, (hi - dt.timedelta(days=1)).replace(day=1))
+        chunks.append((lo, hi))
+        hi = lo
+    return chunks
+
+
+BACKFILL_SPAN_DAYS = 365
+
+
+def backfill(store: Store, source: Source, log: Callable[[str], None] | None = None) -> Report:
+    """가장 이른 날짜 앞의 1년치를 최신 달부터 한 달씩 받는다(docs/spec/data.md 과거 백필).
+
+    한 달치를 모두 메모리에 받은 뒤에만 쓴다. 중간에 실패하면 그 달은 하나도 쓰지 않아,
+    쓴 구간이 언제나 기존 날짜와 빈틈없이 이어진다(빈틈이 있으면 다음 날 조정 이벤트가 틀린다).
+    """
+    log = log or print
+    report = Report()
+    if store.history_start:
+        log(f"더 이전 자료가 없다고 확인했다({store.history_start}). 할 일 없음")
+        return report
+    before = store.backfill_before or (store.dates[0] if store.dates else None)
+    if not before:
+        report.warnings.append("받은 날짜가 없어 백필할 기준이 없다")
+        return report
+    end = parse_ymd(before)
+    start = end - dt.timedelta(days=BACKFILL_SPAN_DAYS)
+    have = set(store.dates)
+    any_rows = False
+    for lo, hi in month_chunks(start, end):
+        days = [d for d in weekdays(lo, hi) if d not in have]
+        fetched: dict[str, list[dict]] = {}
+        try:
+            for day in days:
+                fetched[day] = source(day)
+        except CollectError as error:
+            report.error = f"{ymd(lo)[:6]} 받기 실패(이 달은 쓰지 않음): {error}"
+            log(report.error)
+            break
+        with_rows = {d for d, rows in fetched.items() if rows}
+        any_rows = any_rows or bool(with_rows)
+        pending_before = set(store.pending)
+
+        def prefetched(d: str, cache: dict[str, list[dict]] = fetched) -> list[dict]:
+            return cache.pop(d) if d in cache else source(d)
+
+        month = collect(store, prefetched, days, log)
+        report.written += month.written
+        report.empty += month.empty
+        report.events += month.events
+        report.warnings += month.warnings
+        complete = with_rows <= set(month.written)
+        if month.error and not complete:
+            # 쓰다 만 달이 생겼다. 그 다음 날짜를 pending에 두면
+            # 정기 수집이 빈틈 때문에 막히므로 되돌린다
+            store.pending = pending_before
+        if complete:
+            # 그 달은 다 썼다. 경계 다음 날짜의 재확인이 실패했으면
+            # pending에 남아 다음 실행이 받는다
+            store.backfill_before = ymd(lo)
+        store.save()
+        if month.error:
+            report.error = month.error
+            break
+    else:
+        if not any_rows:
+            store.history_start = before
+            store.backfill_before = None
+            log(f"{ymd(start)}~{before} 1년 동안 자료가 없다. {before}부터만 있는 것으로 기록한다")
+            store.save()
+    return report
+
+
 def update_holidays(
     store: Store,
     api: DataGoKr | None,
@@ -701,6 +786,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="쓰는 위치 (기본 site/data)")
     parser.add_argument("--sample", action="store_true", help="API 대신 가상 데이터를 만든다")
     parser.add_argument(
+        "--backfill",
+        action="store_true",
+        help="가장 이른 날짜 앞의 1년치를 받는다(최신 달부터 한 달씩, 휴일 파일은 건드리지 않는다)",
+    )
+    parser.add_argument(
         "--today", type=parse_ymd, default=None, help="기준 오늘 YYYYMMDD (기본: 한국 시간 오늘)"
     )
     args = parser.parse_args(argv)
@@ -738,13 +828,15 @@ def main(argv: list[str] | None = None) -> int:
     except CollectError as error:
         print(error, file=sys.stderr)
         return 1
-    targets = target_dates(store.dates, today, args.days, args.recheck)
-    print(f"대상 날짜 {len(targets)}개: {', '.join(targets) or '없음'}")
-    report = collect(store, source, targets)
-
-    first_year = int(min([*targets, ymd(today)])[:4])
-    years = range(first_year, today.year + 2)
-    update_holidays(store, api, years, report, today.year, extra_holidays)
+    if args.backfill:
+        report = backfill(store, source)
+    else:
+        targets = target_dates(store.dates, today, args.days, args.recheck)
+        print(f"대상 날짜 {len(targets)}개: {', '.join(targets) or '없음'}")
+        report = collect(store, source, targets)
+        first_year = int(min([*targets, ymd(today)])[:4])
+        years = range(first_year, today.year + 2)
+        update_holidays(store, api, years, report, today.year, extra_holidays)
     store.save()
 
     summary = summary_markdown(store, report)
