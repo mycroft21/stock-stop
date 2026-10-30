@@ -11,7 +11,7 @@
 | `site/` | 서버가 주는 루트. 여기 있는 것만 밖에서 보인다. |
 | `site/assets/js/lib/` | DOM·fetch를 쓰지 않는 순수 로직(링크 해석·생성, 한국 시간 날짜, 결과 계산, 미리보기 문구). Node 테스트 대상. 서버도 이것을 import한다. |
 | `server/` | `site/`를 주고 `/r/*`에 미리보기 태그를 넣는 Node 서버(표준 라이브러리만). 로직은 `lib/`에 둔다. |
-| `deploy/` | 운영 서버의 compose 파일과 갱신 스크립트. |
+| `deploy/` | 운영 서버의 compose 파일과 갱신 스크립트([deploy.md](deploy.md)). |
 | `site/assets/js/` | 화면 코드(DOM, fetch). `lib/`을 import한다. |
 | `site/data/` | 수집 봇 전용. 손대지 않는다. |
 | `scripts/` | 수집·로컬 서버·검증 스크립트. |

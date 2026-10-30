@@ -1,4 +1,4 @@
-# 시세 수집(docs/spec/data.md). site/data가 바뀌면 main에 직접 커밋하고, Cloudflare Pages가 그 push를 배포한다.
+# 시세 수집(docs/spec/data.md). site/data가 바뀌면 main에 직접 커밋하고, 운영 서버가 5분마다 끌어간다(docs/deploy.md).
 name: update-prices
 
 on:

@@ -76,7 +76,7 @@ DB 없이 두 조각으로 끝난다([ADR 0001](docs/adr/0001-static-site-and-ho
 - `GITHUB_TOKEN`으로 푸시한 커밋은 다른 Actions 워크플로를 트리거하지 않는다. 데이터 커밋에는 CI가 돌지 않고, 배포는 서버의 `git pull`이 맡는다.
 - main에는 PR 필수·상태 검사 필수 규칙을 걸지 않는다(봇의 직접 푸시가 막힌다). 사람·Claude의 변경은 그래도 PR로만 한다.
   비공개 레포의 ruleset은 GitHub Pro 이상에서만 된다.
-- 운영 서버는 hi-there와 같이 쓴다. Caddyfile·DuckDNS 설정은 hi-there 레포에 있다. 이 레포의 배포 파일은 `deploy/`.
+- 운영 서버는 hi-there와 같이 쓴다. Caddyfile·DuckDNS 설정은 hi-there 레포에 있다. 이 레포의 배포 파일은 `deploy/`, 절차는 `docs/deploy.md`.
 
 ## 제품 규칙 (구현이 어기면 안 되는 것)
 
