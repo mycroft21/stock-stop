@@ -39,7 +39,7 @@ export function holidayReason(from, toExclusive, holidays, todayYmd) {
   const groups = [];
   for (const d of days) {
     const name = /^\d+월\s?\d+일$/.test(holidays[d]) ? "" : holidays[d];
-    const last = groups.at(-1);
+    const last = groups[groups.length - 1];
     if (last && last.name === name && addDays(last.end, 1) === d) last.end = d;
     else groups.push({ start: d, end: d, name });
   }

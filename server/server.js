@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { kstToday } from "../site/assets/js/lib/kst.js";
-import { parseLocation } from "../site/assets/js/lib/link.js";
+import { parseLocation, SERVICE_NAME } from "../site/assets/js/lib/link.js";
 import { previewTags, validD } from "../site/assets/js/lib/preview.js";
 import { fillDateOf, resolve as resolveLink } from "../site/assets/js/lib/resolve.js";
 
@@ -108,7 +108,12 @@ export function createApp({ dataDir } = {}) {
       tags = previewTags({ link, body: pathname.slice(3), d: validD(search), resolved, today });
     } catch (err) {
       logError("preview", err);
-      tags = previewTags({ link: null, body: pathname.slice(3), d: null, resolved: null });
+      tags = previewTags({
+        link: null,
+        body: pathname.slice(3),
+        d: validD(search),
+        resolved: null,
+      });
     }
     const t = escapeHtml(tags.title);
     const dsc = escapeHtml(tags.description);
@@ -125,7 +130,7 @@ export function createApp({ dataDir } = {}) {
       '<meta property="og:image:height" content="630">',
       '<meta property="og:type" content="website">',
       `<meta property="og:url" content="${escapeHtml(tags.url)}">`,
-      '<meta property="og:site_name" content="가짜 매수 장난감">',
+      `<meta property="og:site_name" content="${escapeHtml(SERVICE_NAME)}">`,
       '<meta name="twitter:card" content="summary_large_image">',
       `<meta name="twitter:title" content="${t}">`,
       `<meta name="twitter:description" content="${dsc}">`,
@@ -229,8 +234,13 @@ function parseArgs(argv) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { port, dataDir } = parseArgs(process.argv.slice(2));
+  // index.html을 못 읽으면 시작하지 않는다(/r/*의 마지막 수단이 없다)
+  await readFile(join(SITE, "index.html"), "utf8");
   const server = createServer(createApp({ dataDir }));
   server.listen(port, () =>
     console.log(`stock-stop server :${port}${dataDir ? " (data override)" : ""}`),
   );
+  const stop = () => server.close(() => process.exit(0));
+  process.on("SIGTERM", stop);
+  process.on("SIGINT", stop);
 }

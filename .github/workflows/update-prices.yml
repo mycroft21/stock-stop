@@ -32,6 +32,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          # 대기·재실행된 실행도 최신 main을 받아야 신선도 확인의 "수집 전"이 맞다
+          ref: main
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"

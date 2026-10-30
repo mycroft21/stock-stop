@@ -23,8 +23,9 @@ changed() {
 }
 
 if changed deploy/; then
-  "${COMPOSE[@]}" up -d
-  echo "$(date -Is) up -d ${head:0:7}"
+  # 설정이 그대로면 up -d는 컨테이너를 다시 만들지 않으므로, 코드까지 확실히 반영되게 다시 만든다
+  "${COMPOSE[@]}" up -d --force-recreate
+  echo "$(date -Is) recreate ${head:0:7}"
 elif changed server/ site/assets/js/lib/; then
   "${COMPOSE[@]}" restart stock-stop
   echo "$(date -Is) restart ${head:0:7}"

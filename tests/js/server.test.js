@@ -116,3 +116,25 @@ test("/r/*: 해석 실패·여러 구간도 기본 태그로 200", async () => {
     assert.match(html, /<script type="module" src="\/assets\/js\/app\.js">/);
   }
 });
+
+test("/r/* HEAD 길이, /R/는 404", async () => {
+  const head = await get("/r/005930.20261001.1000000.0.1", { method: "HEAD" });
+  const body = await (await get("/r/005930.20261001.1000000.0.1")).text();
+  assert.equal(Number(head.headers.get("content-length")), Buffer.byteLength(body));
+  assert.equal((await get("/R/005930.20261001.1000000.0.1")).status, 404);
+});
+
+test("data가 깨져도 /r/*는 기본 태그로 200, d는 유지", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "stock-stop-broken-"));
+  await writeFile(join(dir, "index.json"), "{broken");
+  const s = createServer(createApp({ dataDir: dir }));
+  await new Promise((r) => s.listen(0, r));
+  const res = await fetch(
+    `http://127.0.0.1:${s.address().port}/r/005930.20261001.1000000.0.1?d=20261002`,
+  );
+  const html = await res.text();
+  s.close();
+  assert.equal(res.status, 200);
+  assert.match(html, /<title>\[가짜 매수\] 가짜 매수 장난감<\/title>/);
+  assert.match(html, /\?d=20261002"/);
+});

@@ -12,11 +12,12 @@ for attempt in 1 2 3; do
     -H @"$AUTH" \
     -H "Accept: application/vnd.github+json" \
     -H "X-GitHub-Api-Version: 2022-11-28" \
-    -d "$BODY" "$URL" || echo 000)"
+    -d "$BODY" "$URL" || true)"
   if [[ "$status" == 2* ]]; then
     exit 0
   fi
   # 네트워크 오류(000)와 5xx만 다시 시도한다
+  status="${status:0:3}"
   if [[ "$status" != 000 && "$status" != 5* ]]; then
     break
   fi

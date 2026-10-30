@@ -1,5 +1,14 @@
 // 화면 코드 (docs/spec/screens.md). 계산·해석은 lib/에 있고, 여기서는 DOM과 data 받기만 다룬다.
-import { cachedBundle, loadBundle, loadClose, loadHolidays, refreshIfStale } from "./data.js";
+import {
+  cachedBundle,
+  cachedHolidays,
+  loadBundle,
+  loadClose,
+  loadHolidays,
+  loadStocks,
+  refreshIfStale,
+  within,
+} from "./data.js";
 import { VERDICT_TEXT } from "./lib/calc.js";
 import { changeText, comma, dateText, elapsedText, pctText, won, wonKorean } from "./lib/format.js";
 import { buyGuide, filledLine, receiptLines } from "./lib/guide.js";
@@ -18,7 +27,7 @@ const state = {
   amount: null, // 정수 또는 null
   reason: 0,
   shownE: null,
-  justBought: null, // { body, cutoffChanged }
+  justBought: null, // { path, cutoffChanged } — 영수증을 한 번 그리면 지운다
   lastResults: [],
   active: -1,
   screen: null,
@@ -52,13 +61,13 @@ function goBuy() {
   route();
 }
 
-function showScreen(name, title) {
+function showScreen(name, title, focus) {
   const changed = state.screen !== null && state.screen !== name;
   state.screen = name;
   $("buy").hidden = name !== "buy";
   $("result").hidden = name !== "result";
   document.title = title;
-  if (changed) document.querySelector(`#${name} h1`)?.focus();
+  if (changed || focus) document.querySelector(`#${name} h1`)?.focus();
 }
 
 // ---------- 사는 화면 ----------
@@ -68,6 +77,7 @@ function renderSearchResults(query, composing) {
   const list = $("results");
   const input = $("q");
   if (!state.searchIndex) {
+    if (!$("stocks-retry").hidden) return;
     status.textContent = "종목 목록을 불러오는 중이에요";
     return;
   }
@@ -252,13 +262,15 @@ function onBuy() {
 
 let loadedHolidays = null;
 
-async function initBuyData() {
+async function initBuyData(noCache = false) {
   $("stocks-retry").hidden = true;
+  $("search-status").textContent = "종목 목록을 불러오는 중이에요";
   try {
-    const b = await loadBundle();
+    const b = await loadBundle(noCache);
     state.searchIndex = buildIndex(b.stocks.items);
     setFooterDate(b.stocks);
     renderSearchResults($("q").value, false);
+    renderPicked();
   } catch {
     $("search-status").textContent = "종목 목록을 불러오지 못했어요";
     $("stocks-retry").hidden = false;
@@ -276,6 +288,10 @@ function setupBuy() {
   q.addEventListener("keydown", (e) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();
+      if ($("results").hidden && state.lastResults.length) {
+        $("results").hidden = false;
+        q.setAttribute("aria-expanded", "true");
+      }
       setActive(state.active + 1);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
@@ -287,7 +303,7 @@ function setupBuy() {
       closeList();
     }
   });
-  $("stocks-retry").addEventListener("click", initBuyData);
+  $("stocks-retry").addEventListener("click", () => initBuyData(true));
   $("amount").addEventListener("input", onAmountInput);
   for (const chip of document.querySelectorAll("[data-add]")) {
     chip.addEventListener("click", () => {
@@ -331,8 +347,8 @@ function shareButton(label, getShare) {
         if (busy) return;
         const { text, url } = getShare();
         const fallback = () =>
-          navigator.clipboard
-            .writeText(`${text}\n${url}`)
+          Promise.resolve()
+            .then(() => navigator.clipboard.writeText(`${text}\n${url}`))
             .then(() => {
               status.textContent = "링크를 복사했어요";
             })
@@ -512,16 +528,18 @@ function renderLoading(link) {
 }
 
 let resultToken = 0;
+let firstDraw = true;
 
-async function showResult(link) {
+async function showResult(link, noCache = false) {
   const token = ++resultToken;
   const box = $("result");
-  const just =
-    state.justBought && state.justBought.path === linkPath(link) ? state.justBought : null;
+  const just = state.justBought?.path === linkPath(link) ? state.justBought : null;
   const draw = (nodes, title) => {
     if (token !== resultToken) return;
     box.replaceChildren(...nodes.filter(Boolean));
-    showScreen("result", title);
+    $("result-status").textContent = box.querySelector("h1")?.textContent ?? "";
+    showScreen("result", title, !firstDraw);
+    firstDraw = false;
   };
   const t = today();
   const titleFor = (named) => `${named?.name ?? link.code} 가짜 매수 · ${SERVICE_NAME}`;
@@ -534,35 +552,37 @@ async function showResult(link) {
 
   const holidaysP = loadHolidays();
   if (isCertainlyPending(link, t)) {
+    // index.json을 기다리지 않는다. 종목명은 stocks.json(없으면 이미 받은 inactive)에서만 찾는다
     let named = null;
     try {
-      const b = await loadBundle();
-      named = nameOf(link.code, b.stocks, b.inactive);
-      setFooterDate(b.stocks);
+      named = nameOf(link.code, await loadStocks(), cachedBundle()?.inactive);
     } catch {
       // 종목명 없이 코드로 그린다
     }
-    draw(renderPending(link, named, null, await holidaysP, just), titleFor(named));
+    const holidays = await within(holidaysP, 1500);
+    if (just) state.justBought = null;
+    draw(renderPending(link, named, null, holidays, just), titleFor(named));
     return;
   }
 
-  const g = nextExpectedTradingDay(link.date, null);
-  const prefetch = g < t ? loadClose(g).catch(() => null) : null;
+  const knownHolidays = cachedHolidays() ?? (await within(holidaysP, 300));
+  const g = nextExpectedTradingDay(link.date, knownHolidays);
+  const prefetch = g < t ? loadClose(g, noCache).catch(() => null) : null;
   let b;
   try {
-    b = await loadBundle();
+    b = await loadBundle(noCache);
   } catch {
     draw(retryScreen(link), SERVICE_NAME);
     return;
   }
   setFooterDate(b.stocks);
-  const holidays = await holidaysP;
+  const holidays = await within(holidaysP, 1500);
   const ctx = { today: t, ...b };
   if (b.index.v === 1) {
     const fillDate = fillDateOf(b.index, link.date);
     if (fillDate && b.stocks.date >= fillDate) {
       try {
-        ctx.close = (g === fillDate && (await prefetch)) || (await loadClose(fillDate));
+        ctx.close = (g === fillDate && (await prefetch)) || (await loadClose(fillDate, noCache));
       } catch {
         draw(retryScreen(link), SERVICE_NAME);
         return;
@@ -571,6 +591,7 @@ async function showResult(link) {
   }
   const r = resolve(link, ctx);
   const title = titleFor(r.named);
+  if (just) state.justBought = null;
   switch (r.state) {
     case "future":
       draw(messageScreen("아직 오지 않은 날짜의 링크예요", null, buyAgainButton()), SERVICE_NAME);
@@ -615,18 +636,7 @@ function retryScreen(link) {
     null,
     el(
       "button",
-      {
-        type: "button",
-        class: "primary",
-        onclick: async () => {
-          try {
-            await loadBundle(true);
-          } catch {
-            // showResult가 다시 실패 화면을 그린다
-          }
-          showResult(link);
-        },
-      },
+      { type: "button", class: "primary", onclick: () => showResult(link, true) },
       "다시 시도",
     ),
   );
@@ -638,7 +648,10 @@ function route() {
   const where = parseLocation(location.pathname, location.hash);
   if (where.kind === "result") {
     showResult(where.link);
-  } else if (where.kind === "invalid") {
+    return;
+  }
+  resultToken++; // 아직 끝나지 않은 결과 화면이 나중에 덮어쓰지 않게
+  if (where.kind === "invalid") {
     $("result").replaceChildren(
       ...messageScreen(
         "링크가 올바르지 않아요",
@@ -646,11 +659,13 @@ function route() {
         buyAgainButton("가짜로 사러 가기"),
       ),
     );
-    showScreen("result", SERVICE_NAME);
+    $("result-status").textContent = "링크가 올바르지 않아요";
+    showScreen("result", SERVICE_NAME, !firstDraw);
   } else {
     showScreen("buy", SERVICE_NAME);
     renderGuide();
   }
+  firstDraw = false;
 }
 
 async function start() {
@@ -661,7 +676,10 @@ async function start() {
     if (document.visibilityState !== "visible") return;
     renderGuide();
     if (await refreshIfStale()) {
-      state.searchIndex = buildIndex(cachedBundle().stocks.items);
+      const b = cachedBundle();
+      state.searchIndex = buildIndex(b.stocks.items);
+      setFooterDate(b.stocks);
+      renderPicked();
       loadedHolidays = await loadHolidays();
       route();
     }

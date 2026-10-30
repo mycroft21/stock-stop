@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -87,10 +88,16 @@ def main(argv: list[str] | None = None) -> int:
         fetch_failed=a.fetch_failed,
         source=a.source,
     )
-    for msg in problems:
-        print(msg, file=sys.stderr)
+    notes = list(problems)
     if not problems and a.fetch_failed:
-        print("수집 오류가 있었지만 다음 회차가 다시 받는다(14:40 전 서버 회차).")
+        notes.append("수집 오류가 있었지만 다음 회차가 다시 받는다(14:40 전 서버 회차).")
+    for msg in notes:
+        level = "error" if problems else "warning"
+        print(f"::{level}::{msg}")
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary and notes:
+        with open(summary, "a", encoding="utf-8") as f:
+            f.write("\n### 신선도 확인\n\n" + "".join(f"- {m}\n" for m in notes))
     return 1 if problems else 0
 
 

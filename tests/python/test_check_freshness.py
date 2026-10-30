@@ -38,6 +38,7 @@ class CheckTest(unittest.TestCase):
     def test_late_when_newly_committed_after_15(self):
         before, after = ["20261027"], ["20261027", "20261028"]
         self.assertEqual(check(at("2026-10-29T14:59"), before, after, HOLIDAYS), [])
+        self.assertEqual(len(check(at("2026-10-29T15:00"), before, after, HOLIDAYS)), 1)
         msgs = check(at("2026-10-29T19:30"), before, after, HOLIDAYS)
         self.assertEqual(msgs, ["늦게 들어옴: 20261028, 19:30"])
 

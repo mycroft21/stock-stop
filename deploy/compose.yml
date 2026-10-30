@@ -12,6 +12,7 @@ services:
       # 레포 디렉터리 전체를 읽기 전용으로(파일 하나씩 마운트하면 git pull이 만든 새 파일을 못 본다)
       - ..:/app:ro
     user: node
+    init: true
     read_only: true
     restart: unless-stopped
     logging:
