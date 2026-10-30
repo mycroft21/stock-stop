@@ -25,11 +25,34 @@ export function parseBody(body) {
   return { code, date, amount: Number(amount), reason: Number(reason) };
 }
 
+const WHATIF_RE = /^([0-9A-Z]{6})\.(\d{8})\.([1-9][0-9]{0,11})\.(1)$/;
+
+/** 그때 샀다면 본문 "<코드>.<날짜>.<금액>.<v>" → 링크 또는 null (docs/spec/what-if.md) */
+export function parseWhatIfBody(body) {
+  const m = WHATIF_RE.exec(body);
+  if (!m) return null;
+  const [, code, date, amount] = m;
+  if (!isRealDate(date) || date < "19900101" || date > "20991231") return null;
+  return { code, date, amount: Number(amount) };
+}
+
+export function whatIfPath(link, d) {
+  return `/w/${link.code}.${link.date}.${link.amount}.1${d ? `?d=${d}` : ""}`;
+}
+
+export function whatIfUrl(link, d) {
+  return ORIGIN + whatIfPath(link, d);
+}
+
 /**
- * 주소 → { kind: "buy" } | { kind: "result", link } | { kind: "invalid" }
+ * 주소 → { kind: "buy" } | { kind: "result", link } | { kind: "whatif", link } | { kind: "invalid" }
  * pathname은 디코딩하지 않은 값, 쿼리는 넘기지 않는다. 경로 형식이 해시보다 우선이다.
  */
 export function parseLocation(pathname, hash) {
+  if (pathname.startsWith("/w/")) {
+    const link = parseWhatIfBody(pathname.slice(3));
+    return link ? { kind: "whatif", link } : { kind: "invalid" };
+  }
   if (pathname.startsWith("/r/")) {
     const link = parseBody(pathname.slice(3));
     return link ? { kind: "result", link } : { kind: "invalid" };

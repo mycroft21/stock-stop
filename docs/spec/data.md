@@ -163,11 +163,12 @@ API의 `vs`는 이 조정 기준가 대비 등락으로 보고돼 있으므로 �
 |---|---|
 | `history/index.json` | `{"dates":[...],"v":1}` + `live_first`(경계: 백필을 시작할 때의 정기 수집 첫 날짜), `backfill_before`(다음에 받을 구간의 끝), `history_start`·`stop_reason`(멈춤: `no_data` 이 날짜 이전 자료 없음, `gave_up` 검증 실패로 포기), `failures`·`empty_checks`(같은 달 연속 실패·0건 횟수) |
 | `history/close/YYYYMMDD.json` | 그날 전 종목 종가(정기 수집과 같은 형식) |
-| `history/adjust.json` | 과거 구간과 경계 날짜(`live_first`)의 조정 이벤트. 정기 쪽은 경계 날짜에 직전 종가가 없어 이벤트가 없으므로 겹치지 않는다 |
+| `history/adjust.json` | 과거 구간과 경계 날짜(`live_first`)의 조정 이벤트 전체. 정기 쪽은 경계 날짜에 직전 종가가 없어 이벤트가 없으므로 겹치지 않는다 |
+| `history/adjust/<글자>.json` | 위를 코드 첫 글자별로 나눈 것(같은 내용). 화면은 이것만 읽는다(`/w/` 로드를 작게) |
 | `history/unresolved.json` | 가장 이른 쪽에서 직전 종가를 몰라 이벤트를 보류한 종목 `{코드: [날짜, 조정 기준가]}`. 더 과거 달을 받으면 정한다 |
 
-**`/w/`가 합치는 규칙**: 날짜 < `live_first`의 종가는 `history/close/`, 그 이상은 `close/`에서 읽는다. 조정 이벤트는 `history/adjust.json`에서 날짜 ≤ `live_first`,
-`adjust.json`에서 날짜 > `live_first`만 쓴다. `history/index.json`의 `dates`에 든 날짜의 파일·이벤트만 믿는다(쓰다 끊긴 실행이 남긴 파일은 무시).
+**`/w/`가 합치는 규칙**: 날짜 < `live_first`의 종가는 `history/close/`, 그 이상은 `close/`에서 읽는다. 조정 이벤트는 `history/adjust/<글자>.json`에서 날짜가 (`dates` ∪ {`live_first`})에 들고 ≤ `live_first`인 것,
+`adjust.json`에서 날짜 > `live_first`만 쓴다. `history/index.json`의 `dates`(와 경계 날짜)에 든 날짜의 파일·이벤트만 믿는다(쓰다 끊긴 실행이 남긴 파일은 무시).
 정기 수집은 `live_first`보다 이른 날짜를 받지 않는다(`fetch_prices.py`가 대상에서 뺀다).
 
 - 워크플로 `backfill-history`가 매일 03:20 KST에 돈다. 위쪽 경계(가장 이른 날짜, 처음에는 `live_first`) 앞의 12개월을 최신 달부터 한 달씩 받는다.

@@ -87,7 +87,7 @@ test("미리보기 태그", () => {
     resolved: r,
     today: "20261008",
   });
-  assert.equal(t.title, "[가짜 매수] 삼성전자 참았더니 −12.30%, 참길 잘했어요");
+  assert.equal(t.title, "삼성전자 참았더니 −12.30%, 참길 잘했어요");
   assert.match(t.description, /^10월 7일 종가 기준 · 투자 권유 아님$/);
   assert.equal(t.url, "https://stock-stop.duckdns.org/r/005930.20261002.1000000.2.1?d=20261007");
   assert.match(t.image, /result-good\.png$/);

@@ -247,3 +247,36 @@ button[aria-disabled="true"] {
 .notice p {
   margin: 0.25rem 0;
 }
+
+.whatif-box {
+  border-top: 1px solid var(--line);
+  margin-top: 1.5rem;
+  padding-top: 0.5rem;
+}
+
+.whatif-box h2 {
+  font-size: 1.1rem;
+  margin: 0.5rem 0;
+}
+
+.whatif-date {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.whatif-date label {
+  margin: 0;
+}
+
+input[type="date"] {
+  min-height: 44px;
+  padding: 0.25rem 0.5rem;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}

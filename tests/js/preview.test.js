@@ -13,7 +13,7 @@ test("체결 대기·체결 완료 미리보기", () => {
       resolved: { state, named: { name: "삼성전자" } },
       today: "20261030",
     });
-    assert.equal(t.title, "[가짜 매수] 삼성전자 가짜로 샀어요. 참길 잘했을까요?");
+    assert.equal(t.title, "삼성전자 가짜로 샀어요. 참길 잘했을까요?");
     assert.match(t.description, /투자 권유 아님$/);
     assert.match(t.image, /pending\.png$/);
     assert.equal(t.url, "https://stock-stop.duckdns.org/r/005930.20261030.1000000.0.1");

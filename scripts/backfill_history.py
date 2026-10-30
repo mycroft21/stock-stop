@@ -110,6 +110,16 @@ class History:
             else:
                 del self.adjust[code]
 
+    def write_split_adjust(self) -> None:
+        """adjust.json을 코드 첫 글자별로 나눠 adjust/<글자>.json에 쓴다(화면이 한 조각만 받게)."""
+        parts: dict[str, dict[str, list[list]]] = {}
+        for code, events in self.adjust.items():
+            parts.setdefault(code[0], {})[code] = events
+        for head in "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ":
+            path = self.root / "adjust" / f"{head}.json"
+            if head in parts or path.exists():
+                write_if_changed(path, parts.get(head, {}))
+
     def stop(self, reason: str) -> None:
         self.history_start = self.dates[0] if self.dates else self.live_first
         self.stop_reason = reason
@@ -280,6 +290,7 @@ def run(history: History, live: Path, source: Source, log: Callable[[str], None]
             still.setdefault(code, item)
         history.unresolved = still
         write_if_changed(history.root / "adjust.json", history.adjust)
+        history.write_split_adjust()
         write_if_changed(history.root / "unresolved.json", history.unresolved)
         history.dates = sorted(set(history.dates) | set(days))
         history.backfill_before = ymd(lo)

@@ -3,6 +3,7 @@ import { VERDICT_TEXT } from "./calc.js";
 import { dateText, pctText } from "./format.js";
 import { isRealDate } from "./kst.js";
 import { ORIGIN, SERVICE_NAME } from "./link.js";
+import { aboutAgo } from "./whatif.js";
 
 export const OG_IMAGE_DIR = "/assets/og/img2";
 
@@ -32,7 +33,7 @@ export function previewTags({ link, body, d, resolved, today }) {
   if (resolved.state === "result") {
     const verdict = VERDICT_TEXT[resolved.verdict];
     return {
-      title: `[가짜 매수] ${name} 참았더니 ${pctText(resolved.pctHundredths)}, ${verdict}`,
+      title: `${name} 참았더니 ${pctText(resolved.pctHundredths)}, ${verdict}`,
       description: `${dateText(resolved.current.date, today)} 종가 기준 · 투자 권유 아님`,
       image: `${ORIGIN}${OG_IMAGE_DIR}/${IMAGES[resolved.verdict]}`,
       url,
@@ -40,11 +41,36 @@ export function previewTags({ link, body, d, resolved, today }) {
   }
   if (resolved.state === "pending" || resolved.state === "filled") {
     return {
-      title: `[가짜 매수] ${name} 가짜로 샀어요. 참길 잘했을까요?`,
+      title: `${name} 가짜로 샀어요. 참길 잘했을까요?`,
       description: "결과가 나오면 이 링크에서 볼 수 있어요 · 투자 권유 아님",
       image: `${ORIGIN}${OG_IMAGE_DIR}/pending.png`,
       url,
     };
   }
   return { ...DEFAULT_TAGS, url };
+}
+
+const WHATIF_IMAGES = { good: "whatif-down.png", even: "whatif-even.png", missed: "whatif-up.png" };
+
+/** 그때 샀다면(/w/) 미리보기 (docs/spec/what-if.md 공유와 미리보기) */
+export function whatIfTags({ link, body, d, resolved, today }) {
+  const url = `${ORIGIN}/w/${body}${d ? `?d=${d}` : ""}`;
+  if (!link || resolved?.state !== "result") return { ...DEFAULT_TAGS, url };
+  return {
+    title: whatIfTitle(link, resolved, today),
+    description: `${dateText(resolved.current.date, today)} 종가 기준 · 가정 계산 · 지난 결과는 앞으로를 뜻하지 않아요 · 투자 권유 아님`,
+    image: `${ORIGIN}${OG_IMAGE_DIR}/${WHATIF_IMAGES[resolved.verdict]}`,
+    url,
+  };
+}
+
+/** 공유 문구와 미리보기 제목: "삼성전자 10년 전에 샀으면 +312.50%… 부자 될 뻔" */
+export function whatIfTitle(link, resolved, today) {
+  const name = resolved.named?.name ?? link.code;
+  const ago = aboutAgo(link.date, today);
+  const when = ago ? ago.replace(/^약 /, "") : dateText(link.date, today);
+  const pct = pctText(resolved.pctHundredths);
+  if (resolved.verdict === "even") return `${name} ${when}에 샀어도 ${pct}… 그대로였을 뻔`;
+  const tail = resolved.verdict === "missed" ? "부자 될 뻔" : "거지 될 뻔";
+  return `${name} ${when}에 샀으면 ${pct}… ${tail}`;
 }

@@ -105,6 +105,48 @@ def check_kakao(api: fp.DataGoKr) -> None:
         prev_close = close
 
 
+SAMSUNG = "005930"
+
+
+def check_old_history(api: fp.DataGoKr) -> None:
+    """과거 시세 백필용: API가 몇 년도부터 주는지, 옛 자료의 vs도 조정 기준가 대비인지."""
+    section("3-1. 과거 자료 범위 (첫 거래일 무렵)")
+    for day in [
+        "20200102",
+        "20191230",
+        "20180102",
+        "20150102",
+        "20120102",
+        "20100104",
+        "20050103",
+        "20000104",
+    ]:
+        try:
+            rows = api.quotes(day)
+            print(f"{day}: {len(rows)}행")
+        except fp.CollectError as error:
+            print(f"{day}: 오류 {error}")
+    section("3-2. 삼성전자 50:1 분할 (005930, 2018-05)")
+    prev_close = None
+    for day in fp.weekdays(dt.date(2018, 4, 26), dt.date(2018, 5, 9)):
+        try:
+            rows = api.quotes(day)
+        except fp.CollectError as error:
+            print(f"{day}: 오류 {error}")
+            continue
+        found = [r for r in rows if r.get("srtnCd") == SAMSUNG]
+        if not found:
+            print(f"{day}: 전체 {len(rows)}행, 삼성전자 없음")
+            continue
+        r = found[0]
+        close, vs = int(r["clpr"]), int(r["vs"])
+        print(
+            f"{day}: clpr={close} vs={vs} 기준가(clpr-vs)={close - vs} 직전 종가={prev_close} "
+            f"lstgStCnt={r.get('lstgStCnt')}"
+        )
+        prev_close = close
+
+
 def check_closed_days(api: fp.DataGoKr, endpoint: str) -> None:
     section("4. 휴장일·주말 건수")
     for day, label in CLOSED_DAYS:
@@ -221,6 +263,7 @@ def main() -> int:
     print(f"\n이후 확인은 {endpoint} 로 한다.")
     guarded(lambda: check_page_size(api, endpoint, recent_trading_day(api, endpoint, today)))
     guarded(lambda: check_kakao(api))
+    guarded(lambda: check_old_history(api))
     guarded(lambda: check_closed_days(api, endpoint))
     guarded(lambda: scan(api, today))
     guarded(lambda: check_holidays(api, today.year))
