@@ -286,7 +286,12 @@ function renderWhatIfBox() {
     const date = yearsAgo(t, Number(btn.dataset.years));
     const outOfRange = !range || date < range.start;
     btn.setAttribute("aria-disabled", String(Boolean(blocker) || outOfRange));
-    btn.dataset.why = blocker || (outOfRange ? `아직 ${btn.dataset.years}년 전 자료가 없어요` : "");
+    // 시세 API 자료는 2020-01-02부터다. 백필이 거기서 멈추면(no_data) "아직"이 아니다.
+    const done = whatIfHistoryIndex?.stop_reason === "no_data";
+    const missing = done
+      ? `${btn.dataset.years}년 전 시세는 없어요`
+      : `아직 ${btn.dataset.years}년 전 자료가 없어요`;
+    btn.dataset.why = blocker || (outOfRange ? missing : "");
   }
   const input = $("whatif-date");
   if (range) {
