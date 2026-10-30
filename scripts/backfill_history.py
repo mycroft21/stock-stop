@@ -177,6 +177,8 @@ def live_first_date(live: Path) -> str | None:
 
 def run(history: History, live: Path, source: Source, log: Callable[[str], None] = print) -> Report:
     report = Report()
+    # 조각 파일이 생기기 전에 쌓인 adjust.json도 나눠 둔다(멈춘 뒤에도, 받을 달이 없어도)
+    history.write_split_adjust()
     if history.history_start:
         report.done = True
         log(f"멈춤({history.stop_reason}): {history.history_start} 이전은 받지 않는다")
