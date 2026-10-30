@@ -23,7 +23,7 @@ import {
   wonKorean,
 } from "./lib/format.js";
 import { buyGuide, filledLine, receiptLines } from "./lib/guide.js";
-import { addDays, kstToday, msUntilNextBoundary } from "./lib/kst.js";
+import { addDays, kstToday, msUntilNextBoundary, weekday } from "./lib/kst.js";
 import {
   linkPath,
   linkUrl,
@@ -591,6 +591,21 @@ function renderFilled(link, r, holidays, just) {
 
 let revealedPath = null;
 
+/** 그림일기 연출(/r/)에 쓰는 그날 일기 */
+function diaryMeta(link, name, t) {
+  return {
+    date: `${dateText(link.date, t)} ${"일월화수목금토"[weekday(link.date)]}요일`,
+    title: `${withJosa(name, "을", "를")} 참은 날`,
+    lines: [
+      `오늘 ${withJosa(name, "이", "가")} 너무 사고 싶었다.`,
+      link.reason
+        ? `${REASONS[link.reason]} ${wonKorean(link.amount)}어치 살 뻔했는데`
+        : `${wonKorean(link.amount)}어치 살 뻔했는데`,
+      "꾹 참았다. 미래의 나야, 잘했지?",
+    ],
+  };
+}
+
 /** 판정 카드: 뽑기 등급(뽑기 연출에서만 보임), 도장, 수익률, 금액, 기준 날짜 */
 function resultCard({ kind, verdict, stamp, pctHundredths, money, basis }) {
   const tier = revealTier(kind, verdict);
@@ -607,13 +622,14 @@ function resultCard({ kind, verdict, stamp, pctHundredths, money, basis }) {
 }
 
 /** 결과 공개 연출. 같은 주소를 이 화면에서 이미 열어 봤으면(다시 그릴 때) 연출 없이 */
-function withReveal(kind, verdict, card, announce, rest) {
+function withReveal(kind, verdict, card, announce, rest, meta) {
   const path = location.pathname;
   return revealResult({
     card,
     rest,
-    style: revealedPath === path ? "none" : pickRevealStyle(location.search),
+    style: revealedPath === path ? "none" : pickRevealStyle(location.search, kind),
     tier: revealTier(kind, verdict),
+    meta,
     onRevealed: () => {
       revealedPath = path;
       $("result-status").textContent = announce;
@@ -652,39 +668,46 @@ function renderOutcome(link, r) {
   );
   return [
     heading,
-    ...withReveal("result", r.verdict, card, `${verdict}, ${pct}`, [
-      el(
-        "div",
-        { class: "receipt" },
+    ...withReveal(
+      "result",
+      r.verdict,
+      card,
+      `${verdict}, ${pct}`,
+      [
         el(
-          "dl",
-          {},
-          el("dt", {}, "체결가"),
+          "div",
+          { class: "receipt" },
           el(
-            "dd",
+            "dl",
             {},
-            adjusted
-              ? `${won(r.fillPrice)} → 맞춘 체결가 ${won(adjFillWon)}`
-              : `${won(r.fillPrice)} (${dateText(r.fillDate, t)} 종가)`,
+            el("dt", {}, "체결가"),
+            el(
+              "dd",
+              {},
+              adjusted
+                ? `${won(r.fillPrice)} → 맞춘 체결가 ${won(adjFillWon)}`
+                : `${won(r.fillPrice)} (${dateText(r.fillDate, t)} 종가)`,
+            ),
+            el("dt", {}, "최근 종가"),
+            el("dd", {}, `${won(r.current.price)} (${dateText(r.current.date, t)})`),
+            el("dt", {}, "금액"),
+            el("dd", {}, `${won(link.amount)}${link.reason ? ` · ${REASONS[link.reason]}` : ""}`),
           ),
-          el("dt", {}, "최근 종가"),
-          el("dd", {}, `${won(r.current.price)} (${dateText(r.current.date, t)})`),
-          el("dt", {}, "금액"),
-          el("dd", {}, `${won(link.amount)}${link.reason ? ` · ${REASONS[link.reason]}` : ""}`),
+          adjusted ? el("p", { class: "hint" }, "그사이 분할 등을 반영했어요") : null,
+          r.current.inactive
+            ? el(
+                "p",
+                { class: "hint" },
+                `${dateText(r.current.date, t)} 이후 거래가 없어 그날 종가로 계산했어요`,
+              )
+            : null,
+          el("p", {}, elapsedText(link.date, t)),
         ),
-        adjusted ? el("p", { class: "hint" }, "그사이 분할 등을 반영했어요") : null,
-        r.current.inactive
-          ? el(
-              "p",
-              { class: "hint" },
-              `${dateText(r.current.date, t)} 이후 거래가 없어 그날 종가로 계산했어요`,
-            )
-          : null,
-        el("p", {}, elapsedText(link.date, t)),
-      ),
-      actions(share, buyAgainButton()),
-      shareStatus,
-    ]),
+        actions(share, buyAgainButton()),
+        shareStatus,
+      ],
+      diaryMeta(link, name, t),
+    ),
   ];
 }
 
@@ -873,39 +896,46 @@ function renderWhatIfResult(link, r) {
   );
   return [
     heading,
-    ...withReveal("whatif", r.verdict, card, `${verdict}, ${pct}`, [
-      el(
-        "div",
-        { class: "receipt" },
+    ...withReveal(
+      "whatif",
+      r.verdict,
+      card,
+      `${verdict}, ${pct}`,
+      [
         el(
-          "dl",
-          {},
-          el("dt", {}, "그날 종가"),
+          "div",
+          { class: "receipt" },
           el(
-            "dd",
+            "dl",
             {},
-            adjusted
-              ? `${won(r.fillPrice)} → 맞춘 값 ${won(adjFillWon)} (${fillNote})`
-              : `${won(r.fillPrice)} (${fillNote})`,
+            el("dt", {}, "그날 종가"),
+            el(
+              "dd",
+              {},
+              adjusted
+                ? `${won(r.fillPrice)} → 맞춘 값 ${won(adjFillWon)} (${fillNote})`
+                : `${won(r.fillPrice)} (${fillNote})`,
+            ),
+            el("dt", {}, "최근 종가"),
+            el("dd", {}, `${won(r.current.price)} (${dateText(r.current.date, t)})`),
+            el("dt", {}, "금액"),
+            el("dd", {}, won(link.amount)),
           ),
-          el("dt", {}, "최근 종가"),
-          el("dd", {}, `${won(r.current.price)} (${dateText(r.current.date, t)})`),
-          el("dt", {}, "금액"),
-          el("dd", {}, won(link.amount)),
+          adjusted ? el("p", { class: "hint" }, "그사이 분할·감자 등을 반영했어요") : null,
+          r.current.inactive
+            ? el(
+                "p",
+                { class: "hint" },
+                `${dateText(r.current.date, t)} 이후 거래가 없어 그날 종가로 계산했어요`,
+              )
+            : null,
+          el("p", { class: "hint" }, "배당은 빼고 계산했어요."),
         ),
-        adjusted ? el("p", { class: "hint" }, "그사이 분할·감자 등을 반영했어요") : null,
-        r.current.inactive
-          ? el(
-              "p",
-              { class: "hint" },
-              `${dateText(r.current.date, t)} 이후 거래가 없어 그날 종가로 계산했어요`,
-            )
-          : null,
-        el("p", { class: "hint" }, "배당은 빼고 계산했어요."),
-      ),
-      whatIfButtons(link, r.named, share),
-      shareStatus,
-    ]),
+        whatIfButtons(link, r.named, share),
+        shareStatus,
+      ],
+      { from: link.date, to: r.current.date },
+    ),
   ];
 }
 

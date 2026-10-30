@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { withJosa } from "../../site/assets/js/lib/format.js";
-import { pickRevealStyle, revealTier } from "../../site/assets/js/lib/reveal.js";
+import {
+  pickRevealStyle,
+  revealPool,
+  revealTier,
+  yearTicks,
+} from "../../site/assets/js/lib/reveal.js";
 
 test("조사", () => {
   assert.equal(withJosa("삼성전자", "을", "를"), "삼성전자를");
@@ -15,21 +20,29 @@ test("조사", () => {
   assert.equal(withJosa("005930", "을", "를"), "005930을");
 });
 
-test("연출 고르기: 고정과 무작위", () => {
-  assert.equal(pickRevealStyle("?reveal=gacha"), "gacha");
-  assert.equal(pickRevealStyle("?reveal=none"), "none");
+test("연출 고르기: 고정과 무작위, 결과마다 자기 연출", () => {
+  assert.equal(pickRevealStyle("?reveal=gacha", "result"), "gacha");
+  assert.equal(pickRevealStyle("?reveal=none", "whatif"), "none");
+  assert.equal(pickRevealStyle("?reveal=timemachine", "result"), "timemachine");
   assert.equal(
-    pickRevealStyle("?reveal=x", () => 0),
+    pickRevealStyle("?reveal=x", "result", () => 0),
     "scratch",
   );
   assert.equal(
-    pickRevealStyle("", () => 0.5),
-    "peel",
+    pickRevealStyle("", "result", () => 0.99),
+    "diary",
   );
   assert.equal(
-    pickRevealStyle("", () => 0.99),
-    "gacha",
+    pickRevealStyle("", "whatif", () => 0.99),
+    "timemachine",
   );
+  assert.deepEqual(revealPool("result"), ["scratch", "peel", "gacha", "diary"]);
+  assert.deepEqual(revealPool("whatif"), ["scratch", "peel", "gacha", "timemachine"]);
+});
+
+test("타임머신 연도 숫자판", () => {
+  assert.deepEqual(yearTicks(2020, 2026, 4), [2020, 2022, 2024, 2026]);
+  assert.deepEqual(yearTicks(2026, 2026, 8), [2026]);
 });
 
 test("뽑기 등급은 보는 사람에게 좋은지로", () => {
