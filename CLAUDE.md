@@ -47,7 +47,7 @@ DB 없이 두 조각으로 끝난다([ADR 0001](docs/adr/0001-static-site-and-ho
 
 - 화면은 순수 HTML/CSS/JS, 런타임 의존성·빌드 없음. DOM·fetch 없는 로직(링크, 한국 시간 날짜, 계산)은 `site/assets/js/lib/`에 두고 Node로 테스트한다.
 - 사는 화면은 `stocks.json` + `holidays.json`. 결과 화면은 `index.json` + `stocks.json` + `close/<체결일>.json` + `adjust.json` + `holidays.json`(+ 필요할 때 `inactive.json`).
-- 가짜 영수증은 결과 화면의 체결 대기 상태다. 사면 주소가 결과 링크로 바뀐다. 시각 톤은 "한 줄 미니멀"이고 결과는 무작위 공개 연출(긁기·뜯기·뽑기)로 열린다(`docs/spec/screens.md` 스타일·결과 공개 연출).
+- 가짜 영수증은 결과 화면의 체결 대기 상태다. 사면 주소가 결과 링크로 바뀐다. 시각 톤은 "한 줄 미니멀"이고 결과는 무작위 공개 연출(긁기·뜯기·뽑기 + `/r/` 그림일기, `/w/` 타임머신)로 열린다(`docs/spec/screens.md` 스타일·결과 공개 연출).
 - `holidays.json`(특일정보 공휴일 + 근로자의 날 + 연말 휴장일)은 예상 체결일 안내용이다. 체결일 판정에는 쓰지 않는다.
 - 결과 = 현재가 ÷ (체결가 × 조정 계수) − 1. 조정 계수는 체결일 이후 액면분할 등의 기준가 조정을 곱한 값이다([ADR 0002](docs/adr/0002-price-adjustment.md)).
 

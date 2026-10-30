@@ -695,6 +695,149 @@ button[aria-disabled="true"] {
   font-size: 1.2rem;
 }
 
+/* 4. 그림일기(/r/) */
+.diary-page {
+  padding: 1rem 1.1rem 3.5rem;
+  background:
+    repeating-linear-gradient(transparent 0 33px, #b9d3f0 33px 34px) 0 92px / 100% 100% no-repeat,
+    #fffdf6;
+  color: #1c2a5a;
+  transform-origin: 50% 0;
+  transition:
+    transform 0.65s cubic-bezier(0.5, -0.3, 0.4, 1),
+    opacity 0.65s;
+}
+
+.diary-page p {
+  margin: 0;
+}
+
+.diary-date {
+  font-weight: 700;
+  border-bottom: 2px solid #1c2a5a;
+  padding-bottom: 0.35rem;
+}
+
+.diary-title {
+  padding: 0.35rem 0;
+  border-bottom: 2px solid #1c2a5a;
+  margin-bottom: 0.2rem !important;
+}
+
+.diary-line {
+  line-height: 34px;
+}
+
+.diary-page.off {
+  transform: rotateX(105deg);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.reveal-diary.revealed {
+  background: #fffdf6;
+  color: #1c2a5a;
+}
+
+.reveal-diary.revealed .stamp {
+  border-radius: 50%;
+  border-width: 4px;
+  padding: 1.1rem 0.9rem;
+  color: #d92d20;
+  border-color: #d92d20;
+  font-size: 1.2rem;
+  animation: stamp 0.4s ease-out;
+}
+
+.reveal-diary.revealed .hint {
+  color: #4a5578;
+}
+
+/* 5. 타임머신(/w/) */
+.machine-tm {
+  padding: 0.9rem 1rem 3.5rem;
+  background: #d9d2bf;
+  color: #3a3326;
+}
+
+.tm-label {
+  margin: 0.2rem 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+}
+
+.tm-row {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 0.4rem;
+}
+
+.led {
+  display: block;
+  padding: 0.3rem 0;
+  border-radius: 8px;
+  background: #111;
+  text-align: center;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 1.7rem;
+  font-weight: 700;
+}
+
+.tm-row.from .led {
+  color: #ff5a4e;
+  text-shadow: 0 0 8px #ff5a4e88;
+}
+
+.tm-row.now .led {
+  color: #5cf08a;
+  text-shadow: 0 0 8px #5cf08a88;
+}
+
+.machine-tm.warp .tm-row.now .led {
+  animation: flicker 0.14s steps(2) infinite;
+}
+
+.machine-tm.arrive {
+  animation: flash 0.35s ease-out forwards;
+}
+
+.reveal-timemachine.revealed {
+  background: #0b1a0f;
+  color: #5cf08a;
+}
+
+.reveal-timemachine.revealed .result-card {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+
+.reveal-timemachine.revealed .stamp {
+  color: #5cf08a;
+  border-color: #5cf08a;
+  transform: none;
+}
+
+.reveal-timemachine.revealed .big-pct {
+  color: #ffc23d;
+}
+
+.reveal-timemachine.revealed .hint {
+  color: #8fd8a6;
+}
+
+@keyframes flicker {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@keyframes flash {
+  to {
+    background: #fff;
+    opacity: 0;
+  }
+}
+
 @keyframes pop {
   from {
     transform: scale(0.4) rotateY(90deg);
@@ -708,6 +851,7 @@ button[aria-disabled="true"] {
 
 @media (prefers-reduced-motion: reduce) {
   .stamp.just,
+  .reveal-diary.revealed .stamp,
   .reveal-gacha.revealed .result-card {
     animation: none;
   }

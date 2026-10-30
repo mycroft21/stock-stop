@@ -1,12 +1,20 @@
 // 결과 공개 연출 고르기 (docs/spec/screens.md 결과 공개 연출). 화면 그리기는 assets/js/reveal.js.
 
-export const REVEAL_STYLES = ["scratch", "peel", "gacha"];
+/** 두 결과에 다 쓰는 연출 + 결과마다 하나씩(/r/ 그림일기, /w/ 타임머신) */
+const COMMON = ["scratch", "peel", "gacha"];
+const OWN = { result: "diary", whatif: "timemachine" };
+export const REVEAL_STYLES = [...COMMON, ...Object.values(OWN)];
 
-/** ?reveal=scratch|peel|gacha|none 이면 그것, 아니면 무작위 */
-export function pickRevealStyle(search, random = Math.random) {
+export function revealPool(kind) {
+  return [...COMMON, OWN[kind]];
+}
+
+/** ?reveal=<연출>|none 이면 그것, 아니면 이 결과의 후보 중 무작위 */
+export function pickRevealStyle(search, kind, random = Math.random) {
   const forced = new URLSearchParams(search).get("reveal");
   if (forced === "none" || REVEAL_STYLES.includes(forced)) return forced;
-  return REVEAL_STYLES[Math.floor(random() * REVEAL_STYLES.length)];
+  const pool = revealPool(kind);
+  return pool[Math.floor(random() * pool.length)];
 }
 
 /**
@@ -20,3 +28,11 @@ export function revealTier(kind, verdict) {
 }
 
 export const TIER_LABEL = { ssr: "★★★ SSR", normal: "★ 일반", miss: "꽝" };
+
+/** 타임머신 연도 숫자판: from년에서 to년까지 steps칸으로 나눈 값(처음·끝 포함) */
+export function yearTicks(fromYear, toYear, steps) {
+  if (steps < 2 || fromYear === toYear) return [toYear];
+  return Array.from({ length: steps }, (_, i) =>
+    Math.round(fromYear + ((toYear - fromYear) * i) / (steps - 1)),
+  );
+}
