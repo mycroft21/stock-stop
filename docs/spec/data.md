@@ -170,32 +170,23 @@ API의 `vs`는 이 조정 기준가 대비 등락으로 보고돼 있으므로 �
 - main에서만 돈다. 다른 브랜치에서 수동 실행하면 job을 건너뛴다.
 - `site/data`가 바뀌었을 때만 커밋해 main에 푸시한다. 커밋 메시지는 `chore(data): 시세 갱신 <최신 날짜>`, 작성자는 `github-actions[bot]`.
   푸시가 거부되면(그사이 PR 병합) `git pull --rebase` 후 다시 푸시한다. 봇은 `site/data`만 바꾸므로 충돌하지 않는다.
-- 배포는 Cloudflare Pages Git 연동이 push를 보고 한다. `GITHUB_TOKEN` 푸시가 다른 Actions 워크플로를 트리거하지 않는 제약과 무관하다.
+- 배포는 서버가 5분마다 `git pull` 해서 가져간다([ADR 0004](../adr/0004-hosting-on-shared-server.md)). `GITHUB_TOKEN` 푸시가 다른 Actions 워크플로를 트리거하지 않는 제약과 무관하다.
 - 실행 요약(`$GITHUB_STEP_SUMMARY`)에 받은 날짜, 종목 수, 새 조정 이벤트를 남긴다.
 
-## 캐시 (`site/_headers`)
+## 캐시와 없는 파일
 
-Cloudflare Pages는 배포 때 CDN 캐시를 비우므로 브라우저 캐시만 정한다.
-`_headers`는 여러 규칙이 같은 경로에 맞으면 값을 쉼표로 합치므로, 경로가 겹치지 않게 쓴다.
+캐시 헤더는 서버(`server/server.js`)가 정한다. 표는 [share-preview.md 캐시 헤더](share-preview.md#캐시-헤더).
+빌드가 없어 파일명이 고정이므로 HTML과 JS는 매번 재검증한다. JS는 몇 개 파일로 유지하고 `modulepreload`로 미리 받는다.
 
-| 경로 | Cache-Control | 이유 |
-|---|---|---|
-| `/data/index.json`, `/data/stocks.json`, `/data/adjust.json`, `/data/inactive.json`, `/data/holidays.json` | `public, max-age=300` | 하루 두 번 바뀐다 |
-| `/data/close/*` | `public, max-age=3600` | 최근 3일은 정정으로 다시 쓰일 수 있다 |
-
-`/assets/*`와 HTML에는 규칙을 두지 않는다(Cloudflare Pages 기본값: 매번 재검증). 빌드가 없어 파일명이 고정이라,
-캐시를 길게 두면 배포 직후 새 모듈과 옛 모듈이 섞여 import 오류가 날 수 있다. JS는 몇 개 파일로 유지하고 `modulepreload`로 미리 받는다.
-
-`site/404.html`을 둔다(`/r/*`는 `_redirects`가 `index.html`로 보내므로 해당하지 않는다). 없으면 Cloudflare Pages가 사이트를 SPA로 보고 없는 경로(예: 아직 없는 `close/` 파일)에 `index.html`을 200으로 준다.
-화면은 파일이 있는지를 HTTP 상태가 아니라 `index.json`의 날짜로 판단한다.
+없는 파일(예: 아직 없는 `close/` 파일)에는 `404.html`이 404로 간다. 화면은 파일이 있는지를 HTTP 상태가 아니라 `index.json`의 날짜로 판단한다.
 
 ## 로컬 미리보기
 
-`site/data`에는 가상 데이터를 넣지 않는다. 로컬 미리보기는 `scripts/serve.py`(표준 라이브러리 HTTP 서버)가 `site/`를 서빙하고,
-`--data DIR`을 주면 `/data/` 요청을 그 폴더(예: `.sample-data`)로 돌린다. `/r/*`(여러 구간 포함)에는 `index.html`을 `text/html; charset=utf-8`로 주고, 그 밖의 없는 경로에는 `404.html`을 404로 준다(운영의 `_redirects`·`404.html`과 같다). Worker는 돌리지 않는다.
+`site/data`에는 가상 데이터를 넣지 않는다. 로컬 미리보기는 운영과 같은 서버를 `node server/server.js --data .sample-data`로 띄운다.
+`/data/` 요청을 그 폴더에서 읽는다.
 
 ## 용량
 
 - `close/` 파일 하나 약 45KB(2,870종목), 1년 약 250개 → 약 11MB/년. `stocks.json`은 약 130KB(압축 전).
 - 날짜 파일은 지우지 않는다. 지우면 그날 체결된 링크가 깨진다(N6). 레포 용량이 문제가 되면 오래된 연도를 연도별 묶음 파일로 옮기고 결과 화면이 묶음을 읽게 바꾼다.
-- Cloudflare Pages 무료 플랜의 사이트당 파일 수 한도(20,000개)는 날짜 파일만으로 수십 년 여유가 있다.
+- 서버 디스크는 레포 크기만큼 쓴다(1년 약 11MB씩 는다).

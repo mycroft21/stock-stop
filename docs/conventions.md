@@ -8,9 +8,10 @@
 
 | 위치 | 역할 |
 |---|---|
-| `site/` | 배포 루트(Cloudflare Pages 출력 디렉터리). 여기 있는 것만 배포된다. |
-| `site/assets/js/lib/` | DOM·fetch를 쓰지 않는 순수 로직(링크 해석·생성, 한국 시간 날짜, 결과 계산, 미리보기 문구). Node 테스트 대상. 미리보기 Worker도 이것을 import한다. |
-| `workers/preview/` | 개인 도메인 `/r/*` 라우트의 미리보기 Worker(wrangler로 배포). 얇게 두고 로직은 `lib/`에 둔다. `lib/`은 상대 경로로만 import한다. |
+| `site/` | 서버가 주는 루트. 여기 있는 것만 밖에서 보인다. |
+| `site/assets/js/lib/` | DOM·fetch를 쓰지 않는 순수 로직(링크 해석·생성, 한국 시간 날짜, 결과 계산, 미리보기 문구). Node 테스트 대상. 서버도 이것을 import한다. |
+| `server/` | `site/`를 주고 `/r/*`에 미리보기 태그를 넣는 Node 서버(표준 라이브러리만). 로직은 `lib/`에 둔다. |
+| `deploy/` | 운영 서버의 compose 파일과 갱신 스크립트. |
 | `site/assets/js/` | 화면 코드(DOM, fetch). `lib/`을 import한다. |
 | `site/data/` | 수집 봇 전용. 손대지 않는다. |
 | `scripts/` | 수집·로컬 서버·검증 스크립트. |
@@ -20,8 +21,7 @@
 ## JavaScript
 
 - 브라우저 표준 ES 모듈(ES2022)만 쓴다. 런타임 의존성, 프레임워크, 빌드가 없다. 필요해지면 ADR로 정한다.
-  예외: 미리보기 Worker(`workers/preview/`)는 wrangler가 번들한다([ADR 0003](adr/0003-share-preview.md)).
-- `lib/` 모듈은 서로 상대 경로로만 import하고, 최상위에 바로 실행되는 코드를 두지 않는다(Worker도 import한다).
+- `lib/` 모듈은 서로 상대 경로로만 import하고, 최상위에 바로 실행되는 코드를 두지 않는다(서버도 import한다).
 - 포맷·린트는 Biome(`biome.json`): 2칸 들여쓰기, 큰따옴표, 줄 100자.
 - 파일명 kebab-case, 함수·변수 camelCase, 상수 UPPER_SNAKE_CASE.
 - 날짜는 `YYYYMMDD` 문자열로 다루고, 한국 시간 변환은 `lib/`의 한 곳에서만 한다.
@@ -44,7 +44,7 @@
 
 ### 브랜치
 
-- `main`은 항상 배포 가능한 상태다. push하면 Cloudflare Pages가 production으로 배포한다.
+- `main`은 항상 배포 가능한 상태다. 운영 서버가 5분마다 main을 끌어간다.
 - 작업 브랜치는 `<type>/<요약>`(예: `feat/buy-screen`, `fix/kst-cutoff`). Claude Code 세션이 만든 `claude/*`도 허용한다.
 - main에 직접 푸시하는 것은 수집 봇(`site/data/`)뿐이다. 그 밖의 변경은 모두 PR로 한다.
 
@@ -58,7 +58,7 @@
 ### PR
 
 - draft로 열고, `scripts/check.sh`가 통과하면 ready로 바꾼다.
-- PR 템플릿의 체크리스트를 채운다. 화면 변경은 Cloudflare Pages 미리보기 주소를 적는다.
+- PR 템플릿의 체크리스트를 채운다. 화면 변경은 로컬 미리보기 스크린샷을 붙인다.
 - `site/data/`를 바꾸는 PR은 CI가 실패시킨다.
 - 병합은 squash merge만 쓰고, 병합 후 브랜치를 지운다.
 

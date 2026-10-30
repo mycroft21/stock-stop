@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 프로젝트
 
-사고 싶은 주식을 가짜로 사두고, 실제 종가로 "참길 잘했는지" 나중에 확인하는 웹 장난감이다. 운영비 0원이 목표다(개인 도메인 비용만 예외, ADR 0003).
+사고 싶은 주식을 가짜로 사두고, 실제 종가로 "참길 잘했는지" 나중에 확인하는 웹 장난감이다. 운영비 0원이 목표다.
 MVP는 사는 화면과 결과 화면 두 개뿐이다(가상 자금·포트폴리오·매도 없음).
 
 | 무엇 | 어디 |
@@ -13,7 +13,7 @@ MVP는 사는 화면과 결과 화면 두 개뿐이다(가상 자금·포트폴�
 | 결과 링크 형식, 기준일·체결일, 계산·판정, 테스트 벡터 | `docs/spec/result-link.md` |
 | data 파일 스키마, 조정 이벤트, 수집 규칙, 캐시 | `docs/spec/data.md` |
 | 화면 상태·문구·동작(사는 화면, 결과 화면, 공유) | `docs/spec/screens.md` |
-| 결과별 공유 미리보기(`/r/*` Worker) | `docs/spec/share-preview.md` |
+| 서버 응답 규칙, 캐시 헤더, 결과별 공유 미리보기(`/r/*`) | `docs/spec/share-preview.md` |
 | 코드·테스트·Git·PR 규칙 | `docs/conventions.md` |
 | 되돌리기 어려운 결정 | `docs/adr/` |
 | 기획 배경 | Claude Docs "가짜 주식 매수 웹 — 요구사항과 개발 계획" (https://claude.ai/code/artifact/3411e8d1-75f3-4a0f-9db9-368d14f6e955), 문서 도구로 읽는다 |
@@ -34,11 +34,12 @@ ruff와 ShellCheck는 레포 의존성이 아니라 `scripts/check.sh`가 고정
 
 ## 구조
 
-DB 없이 세 조각으로 끝난다([ADR 0001](docs/adr/0001-static-site-and-hosting.md)).
+DB 없이 두 조각으로 끝난다([ADR 0001](docs/adr/0001-static-site-and-hosting.md), [ADR 0004](docs/adr/0004-hosting-on-shared-server.md)).
 
 1. GitHub Actions(평일 14:10·19:10 KST + 수동) → `scripts/fetch_prices.py`(표준 라이브러리만) → `site/data/` JSON → main에 직접 커밋.
-2. Cloudflare Pages가 main push마다 `site/`를 배포한다. 브라우저는 같은 도메인의 `site/data/`만 읽고, 주소(`/r/…` 경로 또는 `#b=` 해시)로 사는 화면/결과 화면을 고른다.
-3. 개인 도메인의 `/r/*` 라우트에 Worker(`workers/preview/`, fail open)가 붙어 결과별 OG 태그만 바꾼다. 페이지는 Pages `_redirects`가 주므로 Worker가 멈춰도 열린다([ADR 0003](docs/adr/0003-share-preview.md)).
+2. hi-there와 같은 Oracle Cloud 서버의 컨테이너에서 `server/server.js`(Node 표준 라이브러리만)가 `site/`를 준다. 주소는 `https://stock-stop.duckdns.org`,
+   앞단은 hi-there의 Caddy(Host로 나눔). 서버가 5분마다 `git pull` 한다. `/r/*`에는 결과별 미리보기 태그를 넣은 `index.html`을 주고, 실패해도 기본 `index.html`을 준다([ADR 0003](docs/adr/0003-share-preview.md)).
+   브라우저는 같은 도메인의 `site/data/`만 읽고, 주소(`/r/…` 경로 또는 `#b=` 해시)로 사는 화면/결과 화면을 고른다.
 
 - 화면은 순수 HTML/CSS/JS, 런타임 의존성·빌드 없음. DOM·fetch 없는 로직(링크, 한국 시간 날짜, 계산)은 `site/assets/js/lib/`에 두고 Node로 테스트한다.
 - 사는 화면은 `stocks.json` + `holidays.json`. 결과 화면은 `index.json` + `stocks.json` + `close/<체결일>.json` + `adjust.json` + `holidays.json`(+ 필요할 때 `inactive.json`).
@@ -72,10 +73,10 @@ DB 없이 세 조각으로 끝난다([ADR 0001](docs/adr/0001-static-site-and-ho
 ## GitHub Actions·호스팅 주의점
 
 - `schedule` cron은 UTC다(KST = UTC+9). 부하가 높으면 지연된다.
-- `GITHUB_TOKEN`으로 푸시한 커밋은 다른 Actions 워크플로를 트리거하지 않는다. 데이터 커밋에는 CI가 돌지 않고, 배포는 Cloudflare Pages Git 연동이 맡는다.
+- `GITHUB_TOKEN`으로 푸시한 커밋은 다른 Actions 워크플로를 트리거하지 않는다. 데이터 커밋에는 CI가 돌지 않고, 배포는 서버의 `git pull`이 맡는다.
 - main에는 PR 필수·상태 검사 필수 규칙을 걸지 않는다(봇의 직접 푸시가 막힌다). 사람·Claude의 변경은 그래도 PR로만 한다.
   비공개 레포의 ruleset은 GitHub Pro 이상에서만 된다.
-- Cloudflare Pages `_headers`는 여러 규칙이 같은 경로에 맞으면 값을 합친다. 캐시 규칙은 경로가 겹치지 않게 쓴다.
+- 운영 서버는 hi-there와 같이 쓴다. Caddyfile·DuckDNS 설정은 hi-there 레포에 있다. 이 레포의 배포 파일은 `deploy/`.
 
 ## 제품 규칙 (구현이 어기면 안 되는 것)
 
@@ -88,7 +89,7 @@ DB 없이 세 조각으로 끝난다([ADR 0001](docs/adr/0001-static-site-and-ho
 
 ## 아직 정하지 않은 것 (임의로 정하지 말고 물어본다)
 
-- 서비스 이름과 도메인 이름. 개인 도메인을 사는 것은 정했다(ADR 0003, fail-open Worker에 필요). 공개 공유 전에 정해야 한다. 퍼진 링크는 그 주소에 묶인다.
+- 서비스 이름(화면 제목, 미리보기). 주소는 `stock-stop.duckdns.org`로 정했다(ADR 0004). 퍼진 링크는 그 주소에 묶인다.
 - 라이선스.
 - 감자·회생 재상장처럼 기준가를 평가가격으로 다시 정한 조정을 결과 계산에 그대로 반영할지(ADR 0002 "알려진 한계").
 

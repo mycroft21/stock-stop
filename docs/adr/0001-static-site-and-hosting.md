@@ -11,9 +11,9 @@
 ## 결정
 
 1. **서버·DB 없이 정적 사이트로 만든다.** 가짜 매수 기록은 결과 링크의 해시에만 담는다([spec/result-link.md](../spec/result-link.md)).
-   (ADR 0003으로 바뀜: 새 링크는 경로 `/r/…`에 담고, 개인 도메인의 `/r/*`에 미리보기 Worker를 붙인다. DB는 여전히 없다.)
+   (ADR 0003으로 바뀜: 새 링크는 경로 `/r/…`에 담고, 서버가 결과별 미리보기 태그를 넣는다. DB는 여전히 없다.)
 2. **시세는 GitHub Actions 스케줄 작업이 받아 `site/data/`에 JSON으로 커밋한다.** 브라우저는 같은 도메인의 정적 JSON만 읽는다([spec/data.md](../spec/data.md)).
-3. **호스팅은 Cloudflare Pages Git 연동.** 출력 디렉터리 `site/`, 빌드 명령 없음, production 브랜치 `main`.
+3. **(ADR 0004로 대체됨: hi-there 서버에 함께 올린다)** **호스팅은 Cloudflare Pages Git 연동.** 출력 디렉터리 `site/`, 빌드 명령 없음, production 브랜치 `main`.
    - 비공개 레포로 운영한다. 공개 레포의 "60일 무활동 시 스케줄 워크플로 중지" 규칙을 피한다.
    - `_headers`로 data 파일의 캐시 시간을 정할 수 있다.
    - push마다 배포하므로 봇의 데이터 커밋도 바로 배포된다. `GITHUB_TOKEN` 푸시가 다른 Actions 워크플로를 트리거하지 않는 제약과 무관하다.
