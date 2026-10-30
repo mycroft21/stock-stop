@@ -31,7 +31,7 @@ python3 scripts/fetch_prices.py --sample --out .sample-data   # API 키 없이 �
 python3 scripts/probe_api.py                                  # API 실제 동작 확인 (키 필요)
 ```
 
-화면이 들어오면 생기는 명령(스펙 기준): `python3 scripts/serve.py --data .sample-data`(로컬 미리보기, `/data/`를 가상 데이터로).
+화면이 들어오면 생기는 명령(스펙 기준): `node server/server.js --data .sample-data`(로컬 미리보기, 운영과 같은 서버. `/data/`를 가상 데이터로).
 
 Claude Code 클라우드 세션에서는 `data.go.kr` 접근이 막혀 있다(2026-10). 실제 API 확인은 Actions(probe-api)나 로컬에서 하고,
 테스트는 가짜 응답을 쓴다.
@@ -47,12 +47,7 @@ Claude Code 클라우드 세션에서는 `data.go.kr` 접근이 막혀 있다(20
 1. **공공데이터 API 키**: 공공데이터포털에서 "금융위원회_주식시세정보"와 "한국천문연구원_특일 정보"를 활용 신청하고,
    디코딩 키를 Actions Secrets `DATA_GO_KR_SERVICE_KEY`에 등록한다(키는 계정당 하나라 두 API가 같은 키를 쓴다).
    특일정보를 신청하지 않으면 수집은 되고 `holidays.json` 갱신만 경고와 함께 건너뛴다.
-2. **Cloudflare Pages**: Pages 프로젝트를 만들어 이 GitHub 레포에 연결한다.
-   - Production branch `main`, Framework preset 없음, Build command 비움, Build output directory `site`.
-   - Build watch paths의 include에 `site/*`를 넣어, 문서·스크립트만 바뀐 커밋은 배포하지 않게 한다.
-   - Web Analytics를 켠다.
-   - 커스텀 도메인은 서비스 이름이 정해지면 붙인다. 공개 공유 전에 정한다. `pages.dev` 주소로 퍼진 링크는 그 주소에 묶이므로,
-     도메인을 붙인 뒤에도 `pages.dev` 프로젝트를 지우지 않는다(N6).
+2. **운영 서버**: [deploy.md](deploy.md)대로 hi-there 서버에 올린다(hi-there 레포 변경 포함).
 3. **GitHub 저장소 설정**: [컨벤션의 저장소 설정](conventions.md#github-저장소-설정-손으로-한-번)대로 한다.
 4. **API 확인**: Actions → probe-api → Run workflow. 결과는 실행 로그에 있다.
 5. **첫 데이터**: Actions → update-prices → Run workflow, `days` 예: 30으로 백필한다.
@@ -65,5 +60,7 @@ Claude Code 클라우드 세션에서는 `data.go.kr` 접근이 막혀 있다(20
 | [spec/result-link.md](spec/result-link.md) | 결과 링크 형식 v1, 기준일·체결일, 계산·판정, 테스트 벡터 |
 | [spec/data.md](spec/data.md) | data 파일 스키마, 조정 이벤트, 수집 규칙, 워크플로, 캐시 |
 | [spec/screens.md](spec/screens.md) | 사는 화면·결과 화면의 상태, 문구, 데이터 받기, 공유 |
+| [deploy.md](deploy.md) | 운영 서버(hi-there와 같은 서버) 설치·갱신·확인 |
+| [spec/share-preview.md](spec/share-preview.md) | 서버 응답 규칙, 캐시 헤더, `/r/*` 결과별 미리보기 태그 |
 | [conventions.md](conventions.md) | 코드·테스트·Git·PR 규칙 |
 | [adr/](adr/) | 되돌리기 어려운 결정 |
