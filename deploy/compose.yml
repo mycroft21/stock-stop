@@ -1,0 +1,28 @@
+# 운영 서버(hi-there와 같은 서버)에서 돈다. 절차는 docs/deploy.md.
+# /opt/stock-stop 에서: docker compose -f deploy/compose.yml up -d
+name: stock-stop
+
+services:
+  stock-stop:
+    image: node:22.22.0-alpine
+    container_name: stock-stop
+    command: ["node", "server/server.js", "--port", "8080"]
+    working_dir: /app
+    volumes:
+      # 레포 디렉터리 전체를 읽기 전용으로(파일 하나씩 마운트하면 git pull이 만든 새 파일을 못 본다)
+      - ..:/app:ro
+    user: node
+    init: true
+    read_only: true
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    # 호스트에 포트를 열지 않는다. hi-there의 Caddy가 edge 네트워크로 들어온다
+    networks: [edge]
+
+networks:
+  edge:
+    external: true
