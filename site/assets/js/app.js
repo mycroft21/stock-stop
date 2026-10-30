@@ -12,7 +12,16 @@ import {
   within,
 } from "./data.js";
 import { VERDICT_TEXT } from "./lib/calc.js";
-import { changeText, comma, dateText, elapsedText, pctText, won, wonKorean } from "./lib/format.js";
+import {
+  changeText,
+  comma,
+  dateText,
+  elapsedText,
+  pctText,
+  withJosa,
+  won,
+  wonKorean,
+} from "./lib/format.js";
 import { buyGuide, filledLine, receiptLines } from "./lib/guide.js";
 import { addDays, kstToday, msUntilNextBoundary } from "./lib/kst.js";
 import {
@@ -26,6 +35,7 @@ import {
 } from "./lib/link.js";
 import { whatIfTitle } from "./lib/preview.js";
 import { fillDateOf, isCertainlyPending, nameOf, resolve, stockOf } from "./lib/resolve.js";
+import { pickRevealStyle, revealTier, TIER_LABEL } from "./lib/reveal.js";
 import { buildIndex, search } from "./lib/search.js";
 import { nextExpectedTradingDay } from "./lib/trading.js";
 import {
@@ -38,6 +48,7 @@ import {
   whatIfFillDate,
   yearsAgo,
 } from "./lib/whatif.js";
+import { revealResult } from "./reveal.js";
 
 const $ = (id) => document.getElementById(id);
 const MAX_AMOUNT = 1e12;
@@ -158,7 +169,21 @@ function pick(s) {
   $("amount").focus();
 }
 
+/** 사는 화면 첫 문장의 빈칸: "오늘 [삼성전자]를 [100만원]어치 샀다 치자." */
+function renderSentence() {
+  const name = state.picked?.name ?? "어떤 주식";
+  const stock = $("slot-stock");
+  stock.textContent = name;
+  stock.classList.toggle("empty", !state.picked);
+  $("slot-josa").textContent = withJosa(name, "을", "를").slice(name.length);
+  const amount = $("slot-amount");
+  const ok = state.amount !== null && !amountError();
+  amount.textContent = ok ? wonKorean(state.amount) : "얼마";
+  amount.classList.toggle("empty", !ok);
+}
+
 function renderPicked() {
+  renderSentence();
   const box = $("picked");
   const b = cachedBundle();
   if (!state.picked || !b) {
@@ -187,6 +212,7 @@ function renderAmount(caretDigitsFromRight) {
   input.value = state.amount === null ? "" : comma(state.amount);
   $("amount-korean").textContent = state.amount ? wonKorean(state.amount) : "";
   $("amount-error").textContent = amountError();
+  renderSentence();
   if (caretDigitsFromRight !== undefined && document.activeElement === input) {
     let pos = input.value.length;
     let digits = 0;
@@ -563,6 +589,38 @@ function renderFilled(link, r, holidays, just) {
   ];
 }
 
+let revealedPath = null;
+
+/** 판정 카드: 뽑기 등급(뽑기 연출에서만 보임), 도장, 수익률, 금액, 기준 날짜 */
+function resultCard({ kind, verdict, stamp, pctHundredths, money, basis }) {
+  const tier = revealTier(kind, verdict);
+  const dir = pctHundredths > 0 ? "up" : pctHundredths < 0 ? "down" : "flat";
+  return el(
+    "div",
+    { class: `result-card ${dir}` },
+    el("p", { class: "tier-label" }, TIER_LABEL[tier]),
+    el("p", { class: "stamp" }, stamp),
+    el("p", { class: "big-pct" }, pctText(pctHundredths)),
+    money ? el("p", { class: "money" }, money) : null,
+    el("p", { class: "hint" }, basis),
+  );
+}
+
+/** 결과 공개 연출. 같은 주소를 이 화면에서 이미 열어 봤으면(다시 그릴 때) 연출 없이 */
+function withReveal(kind, verdict, card, announce, rest) {
+  const path = location.pathname;
+  return revealResult({
+    card,
+    rest,
+    style: revealedPath === path ? "none" : pickRevealStyle(location.search),
+    tier: revealTier(kind, verdict),
+    onRevealed: () => {
+      revealedPath = path;
+      $("result-status").textContent = announce;
+    },
+  });
+}
+
 function renderOutcome(link, r) {
   const t = today();
   const name = r.named?.name ?? link.code;
@@ -574,46 +632,59 @@ function renderOutcome(link, r) {
     text: `${name} 참았더니 ${pct}, ${verdict}`,
     url: linkUrl(link, r.current.date),
   }));
+  const card = resultCard({
+    kind: "result",
+    verdict: r.verdict,
+    stamp: verdict,
+    pctHundredths: r.pctHundredths,
+    money:
+      r.verdict === "good"
+        ? `피한 손실 ${won(Math.abs(r.diff))}`
+        : r.verdict === "missed"
+          ? `놓친 수익 ${won(r.diff)}`
+          : null,
+    basis: `${dateText(r.current.date, t)} 종가 기준`,
+  });
+  const heading = el(
+    "h1",
+    { tabindex: "-1", class: "result-q" },
+    `${withJosa(name, "을", "를")} ${wonKorean(link.amount)}어치 샀다 친 결과`,
+  );
   return [
-    el("h1", { tabindex: "-1", class: "verdict" }, el("span", { class: "stamp" }, verdict)),
-    el(
-      "p",
-      { class: "verdict-line" },
-      `${name}, 샀다면 ${dateText(r.current.date, t)} 종가 기준 ${pct}`,
-    ),
-    r.verdict === "good" ? el("p", {}, `피한 손실 ${won(Math.abs(r.diff))}`) : null,
-    r.verdict === "missed" ? el("p", {}, `놓친 수익 ${won(r.diff)}`) : null,
-    el(
-      "div",
-      { class: "receipt" },
+    heading,
+    ...withReveal("result", r.verdict, card, `${verdict}, ${pct}`, [
       el(
-        "dl",
-        {},
-        el("dt", {}, "체결가"),
+        "div",
+        { class: "receipt" },
         el(
-          "dd",
+          "dl",
           {},
-          adjusted
-            ? `${won(r.fillPrice)} → 맞춘 체결가 ${won(adjFillWon)}`
-            : `${won(r.fillPrice)} (${dateText(r.fillDate, t)} 종가)`,
+          el("dt", {}, "체결가"),
+          el(
+            "dd",
+            {},
+            adjusted
+              ? `${won(r.fillPrice)} → 맞춘 체결가 ${won(adjFillWon)}`
+              : `${won(r.fillPrice)} (${dateText(r.fillDate, t)} 종가)`,
+          ),
+          el("dt", {}, "최근 종가"),
+          el("dd", {}, `${won(r.current.price)} (${dateText(r.current.date, t)})`),
+          el("dt", {}, "금액"),
+          el("dd", {}, `${won(link.amount)}${link.reason ? ` · ${REASONS[link.reason]}` : ""}`),
         ),
-        el("dt", {}, "최근 종가"),
-        el("dd", {}, `${won(r.current.price)} (${dateText(r.current.date, t)})`),
-        el("dt", {}, "금액"),
-        el("dd", {}, `${won(link.amount)}${link.reason ? ` · ${REASONS[link.reason]}` : ""}`),
+        adjusted ? el("p", { class: "hint" }, "그사이 분할 등을 반영했어요") : null,
+        r.current.inactive
+          ? el(
+              "p",
+              { class: "hint" },
+              `${dateText(r.current.date, t)} 이후 거래가 없어 그날 종가로 계산했어요`,
+            )
+          : null,
+        el("p", {}, elapsedText(link.date, t)),
       ),
-      adjusted ? el("p", { class: "hint" }, "그사이 분할 등을 반영했어요") : null,
-      r.current.inactive
-        ? el(
-            "p",
-            { class: "hint" },
-            `${dateText(r.current.date, t)} 이후 거래가 없어 그날 종가로 계산했어요`,
-          )
-        : null,
-      el("p", {}, elapsedText(link.date, t)),
-    ),
-    actions(share, buyAgainButton()),
-    shareStatus,
+      actions(share, buyAgainButton()),
+      shareStatus,
+    ]),
   ];
 }
 
@@ -778,51 +849,63 @@ function renderWhatIfResult(link, r) {
     text: whatIfTitle(link, r, t),
     url: whatIfUrl(link, r.current.date),
   }));
-  const verb = r.verdict === "even" ? "샀어도" : "샀으면";
   const fillNote =
     r.fillDate === link.date
       ? dateText(r.fillDate, t)
       : `${dateText(r.fillDate, t)}, 고른 날 다음 거래일`;
+  const card = resultCard({
+    kind: "whatif",
+    verdict: r.verdict,
+    stamp: verdict,
+    pctHundredths: r.pctHundredths,
+    money:
+      r.verdict === "missed"
+        ? `벌었을 돈 ${won(r.diff)}`
+        : r.verdict === "good"
+          ? `날렸을 돈 ${won(Math.abs(r.diff))}`
+          : null,
+    basis: `${dateText(r.current.date, t)} 종가 기준`,
+  });
+  const heading = el(
+    "h1",
+    { tabindex: "-1", class: "result-q" },
+    `${dateText(link.date, t)}${ago ? `(${ago})` : ""}에 ${withJosa(name, "을", "를")} ${wonKorean(link.amount)}어치 샀다면?`,
+  );
   return [
-    el("h1", { tabindex: "-1", class: "verdict" }, el("span", { class: "stamp" }, verdict)),
-    el(
-      "p",
-      { class: "verdict-line" },
-      `${name}, ${dateText(link.date, t)}${ago ? `(${ago})` : ""}에 ${verb} ${dateText(r.current.date, t)} 종가 기준 ${pct}`,
-    ),
-    r.verdict === "missed" ? el("p", {}, `벌었을 돈 ${won(r.diff)}`) : null,
-    r.verdict === "good" ? el("p", {}, `날렸을 돈 ${won(Math.abs(r.diff))}`) : null,
-    el(
-      "div",
-      { class: "receipt" },
+    heading,
+    ...withReveal("whatif", r.verdict, card, `${verdict}, ${pct}`, [
       el(
-        "dl",
-        {},
-        el("dt", {}, "그날 종가"),
+        "div",
+        { class: "receipt" },
         el(
-          "dd",
+          "dl",
           {},
-          adjusted
-            ? `${won(r.fillPrice)} → 맞춘 값 ${won(adjFillWon)} (${fillNote})`
-            : `${won(r.fillPrice)} (${fillNote})`,
+          el("dt", {}, "그날 종가"),
+          el(
+            "dd",
+            {},
+            adjusted
+              ? `${won(r.fillPrice)} → 맞춘 값 ${won(adjFillWon)} (${fillNote})`
+              : `${won(r.fillPrice)} (${fillNote})`,
+          ),
+          el("dt", {}, "최근 종가"),
+          el("dd", {}, `${won(r.current.price)} (${dateText(r.current.date, t)})`),
+          el("dt", {}, "금액"),
+          el("dd", {}, won(link.amount)),
         ),
-        el("dt", {}, "최근 종가"),
-        el("dd", {}, `${won(r.current.price)} (${dateText(r.current.date, t)})`),
-        el("dt", {}, "금액"),
-        el("dd", {}, won(link.amount)),
+        adjusted ? el("p", { class: "hint" }, "그사이 분할·감자 등을 반영했어요") : null,
+        r.current.inactive
+          ? el(
+              "p",
+              { class: "hint" },
+              `${dateText(r.current.date, t)} 이후 거래가 없어 그날 종가로 계산했어요`,
+            )
+          : null,
+        el("p", { class: "hint" }, "배당은 빼고 계산했어요."),
       ),
-      adjusted ? el("p", { class: "hint" }, "그사이 분할·감자 등을 반영했어요") : null,
-      r.current.inactive
-        ? el(
-            "p",
-            { class: "hint" },
-            `${dateText(r.current.date, t)} 이후 거래가 없어 그날 종가로 계산했어요`,
-          )
-        : null,
-      el("p", { class: "hint" }, "배당은 빼고 계산했어요."),
-    ),
-    whatIfButtons(link, r.named, share),
-    shareStatus,
+      whatIfButtons(link, r.named, share),
+      shareStatus,
+    ]),
   ];
 }
 
