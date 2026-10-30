@@ -14,6 +14,7 @@ MVP는 사는 화면과 결과 화면 두 개뿐이다(가상 자금·포트폴�
 | data 파일 스키마, 조정 이벤트, 수집 규칙, 캐시 | `docs/spec/data.md` |
 | 화면 상태·문구·동작(사는 화면, 결과 화면, 공유) | `docs/spec/screens.md` |
 | 서버 응답 규칙, 캐시 헤더, 결과별 공유 미리보기(`/r/*`) | `docs/spec/share-preview.md` |
+| 신선도 목표, 수집 시각, 실패 알림 | `docs/spec/operations.md` |
 | 코드·테스트·Git·PR 규칙 | `docs/conventions.md` |
 | 되돌리기 어려운 결정 | `docs/adr/` |
 | 기획 배경 | Claude Docs "가짜 주식 매수 웹 — 요구사항과 개발 계획" (https://claude.ai/code/artifact/3411e8d1-75f3-4a0f-9db9-368d14f6e955), 문서 도구로 읽는다 |
@@ -36,7 +37,7 @@ ruff와 ShellCheck는 레포 의존성이 아니라 `scripts/check.sh`가 고정
 
 DB 없이 두 조각으로 끝난다([ADR 0001](docs/adr/0001-static-site-and-hosting.md), [ADR 0004](docs/adr/0004-hosting-on-shared-server.md)).
 
-1. GitHub Actions(평일 14:10·19:10 KST + 수동) → `scripts/fetch_prices.py`(표준 라이브러리만) → `site/data/` JSON → main에 직접 커밋.
+1. GitHub Actions(서버 cron이 평일 13:15~14:45·19:15 KST에 실행 요청, 예비 `schedule`, 수동, [ADR 0005](docs/adr/0005-collect-trigger-from-server.md)) → `scripts/fetch_prices.py`(표준 라이브러리만) → `site/data/` JSON → main에 직접 커밋.
 2. hi-there와 같은 Oracle Cloud 서버의 컨테이너에서 `server/server.js`(Node 표준 라이브러리만)가 `site/`를 준다. 주소는 `https://stock-stop.duckdns.org`,
    앞단은 hi-there의 Caddy(Host로 나눔). 서버가 5분마다 `git pull` 한다. `/r/*`에는 결과별 미리보기 태그를 넣은 `index.html`을 주고, 실패해도 기본 `index.html`을 준다([ADR 0003](docs/adr/0003-share-preview.md)).
    브라우저는 같은 도메인의 `site/data/`만 읽고, 주소(`/r/…` 경로 또는 `#b=` 해시)로 사는 화면/결과 화면을 고른다.
@@ -61,7 +62,7 @@ DB 없이 두 조각으로 끝난다([ADR 0001](docs/adr/0001-static-site-and-ho
 
 공공데이터포털 "금융위원회_주식시세정보"의 `getStockPriceInfo`(일별 시세).
 
-- 기준일 다음 영업일 13시 이후 하루 1회 공개된다. 오늘 산 기록은 다음 영업일 수집 전까지 체결 대기다(예약 수집은 실제로 4~6시간 늦게 돈다).
+- 기준일 다음 영업일 13시 이후 하루 1회 공개된다. 오늘 산 기록은 다음 영업일 수집 전까지 체결 대기다(목표: 다음 영업일 15시까지, GitHub `schedule`만으로는 4~6시간 늦어 서버가 정시에 요청한다).
 - 국내 상장 주식만 있다(2026-09-17 하루 2,870종목). ETF·ETN은 별도 API다.
 - 엔드포인트는 V2(`.../GetStockSecuritiesInfoService_V2/getStockPriceInfo_V2`)만 쓸 수 있다. `numOfRows=5000`이면 하루치가 한 번에 온다.
 - `clpr`(종가)는 원주가다. `vs`(전일 대비)는 거래소 조정 기준가 대비다(카카오 분할로 확인). 거래정지 종목은 `vs` 0으로 목록에 남는다.
