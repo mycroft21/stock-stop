@@ -207,7 +207,7 @@ test("미리보기·공유 문구: 밈 톤, 말머리 없음", () => {
     resolved: r,
     today: "20261030",
   });
-  assert.match(t.description, /가정 계산 · 지난 결과는 앞으로를 뜻하지 않아요 · 투자 권유 아님$/);
+  assert.match(t.description, /종가 기준 · 가정 계산 · 투자 권유 아님$/);
   assert.match(t.image, /whatif-up\.png$/);
   assert.equal(t.url, "https://stock-stop.duckdns.org/w/000001.20161031.1000000.1?d=20261029");
 });

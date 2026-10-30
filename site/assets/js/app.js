@@ -298,7 +298,7 @@ function renderWhatIfBox() {
     input.min = ymdToInput(range.start);
     input.max = ymdToInput(range.end);
     $("whatif-range").textContent =
-      `${dateText(range.start, t)}부터 ${dateText(range.end, t)}까지 고를 수 있어요. 지금 상장된 종목만 있어요.`;
+      `${dateText(range.start, t)}부터 ${dateText(range.end, t)}까지 고를 수 있어요.`;
   }
   $("whatif-why").textContent = blocker;
 }
@@ -602,18 +602,12 @@ function renderOutcome(link, r) {
         el("dt", {}, "금액"),
         el("dd", {}, `${won(link.amount)}${link.reason ? ` · ${REASONS[link.reason]}` : ""}`),
       ),
-      adjusted
-        ? el(
-            "p",
-            { class: "hint" },
-            `그사이 주식 분할 등이 있어 체결가를 ${won(adjFillWon)}으로 맞춰 계산했어요`,
-          )
-        : null,
+      adjusted ? el("p", { class: "hint" }, "그사이 분할 등을 반영했어요") : null,
       r.current.inactive
         ? el(
             "p",
             { class: "hint" },
-            `${dateText(r.current.date, t)} 이후 거래 정보가 없어요(거래정지·상장폐지 등). 그날 종가로 계산했어요`,
+            `${dateText(r.current.date, t)} 이후 거래가 없어 그날 종가로 계산했어요`,
           )
         : null,
       el("p", {}, elapsedText(link.date, t)),
@@ -817,25 +811,15 @@ function renderWhatIfResult(link, r) {
         el("dt", {}, "금액"),
         el("dd", {}, won(link.amount)),
       ),
-      adjusted
-        ? el(
-            "p",
-            { class: "hint" },
-            `그사이 분할·감자 등이 있어 그날 종가를 ${won(adjFillWon)}으로 맞춰 계산했어요`,
-          )
-        : null,
+      adjusted ? el("p", { class: "hint" }, "그사이 분할·감자 등을 반영했어요") : null,
       r.current.inactive
         ? el(
             "p",
             { class: "hint" },
-            `${dateText(r.current.date, t)} 이후 거래 정보가 없어요(거래정지·상장폐지 등). 그날 종가로 계산했어요`,
+            `${dateText(r.current.date, t)} 이후 거래가 없어 그날 종가로 계산했어요`,
           )
         : null,
-      el(
-        "p",
-        { class: "hint" },
-        "그때 산 기록이 아니라 가정 계산이에요. 지금 상장된 종목만 고를 수 있고, 배당은 빼고 계산했어요.",
-      ),
+      el("p", { class: "hint" }, "배당은 빼고 계산했어요."),
     ),
     whatIfButtons(link, r.named, share),
     shareStatus,

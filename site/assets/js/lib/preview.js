@@ -58,7 +58,7 @@ export function whatIfTags({ link, body, d, resolved, today }) {
   if (!link || resolved?.state !== "result") return { ...DEFAULT_TAGS, url };
   return {
     title: whatIfTitle(link, resolved, today),
-    description: `${dateText(resolved.current.date, today)} 종가 기준 · 가정 계산 · 지난 결과는 앞으로를 뜻하지 않아요 · 투자 권유 아님`,
+    description: `${dateText(resolved.current.date, today)} 종가 기준 · 가정 계산 · 투자 권유 아님`,
     image: `${ORIGIN}${OG_IMAGE_DIR}/${WHATIF_IMAGES[resolved.verdict]}`,
     url,
   };
