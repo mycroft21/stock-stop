@@ -162,9 +162,10 @@ API의 `vs`는 이 조정 기준가 대비 등락으로 보고돼 있으므로 �
 
 ## 워크플로 (`.github/workflows/update-prices.yml`)
 
-- 평일 14:10, 19:10 KST(`cron: "10 5,10 * * 1-5"`, UTC 기준) + 수동 실행(`days` 입력).
+- 실행: 서버 cron의 `workflow_dispatch` 요청(평일 하루 5회, [operations.md](operations.md#수집-시각)) + 예비 `schedule` 평일 14:10, 19:10 KST(`cron: "10 5,10 * * 1-5"`, UTC 기준) + 수동 실행(`days` 입력).
 - `permissions: contents: write`. Secrets: `DATA_GO_KR_SERVICE_KEY`.
-- 예약 실행은 실제로 4~6시간 늦게 시작하고(14:10 → 18:40~20:15 KST), 가끔 건너뛴다(2026-10 관측). 화면은 공개 시각을 약속하지 않는다.
+- 예약(`schedule`) 실행은 실제로 4~6시간 늦게 시작하고(14:10 → 18:40~20:15 KST), 가끔 건너뛴다(2026-10 관측). 그래서 서버가 정시에 요청한다([ADR 0005](../adr/0005-collect-trigger-from-server.md)).
+- 평일 14:40 KST 이후에 시작한 실행은 신선도를 확인하고, 기대한 날짜가 없으면 실패로 끝난다([operations.md](operations.md#신선도-확인)).
 - 실행이 겹치지 않게 `concurrency: { group: update-prices, cancel-in-progress: false }`. 비공개 레포는 Actions 분 한도가 있어
   수집 단계 12분, job 20분으로 제한한다. 수집 단계가 시간을 넘겨도 앞에서 쓴 날짜는 커밋한다.
 - main에서만 돈다. 다른 브랜치에서 수동 실행하면 job을 건너뛴다.
