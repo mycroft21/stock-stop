@@ -17,3 +17,5 @@ __pycache__/
 
 # 로컬 가상 데이터 (scripts/fetch_prices.py --sample --out .sample-data)
 .sample-data/
+# 수집기가 쓰다 남긴 임시 파일
+site/data/**/*.tmp
