@@ -739,6 +739,11 @@ def main(argv: list[str] | None = None) -> int:
         print(error, file=sys.stderr)
         return 1
     targets = target_dates(store.dates, today, args.days, args.recheck)
+    # 과거 시세(history/)와 겹치지 않게, 백필이 경계로 삼은 날짜보다 이른 날짜는 받지 않는다
+    boundary = read_json(args.out / "history" / "index.json", {}).get("live_first")
+    if boundary and any(d < boundary for d in targets):
+        print(f"{boundary} 이전 날짜는 과거 시세(backfill-history)가 받는다. 대상에서 뺀다")
+        targets = [d for d in targets if d >= boundary]
     print(f"대상 날짜 {len(targets)}개: {', '.join(targets) or '없음'}")
     report = collect(store, source, targets)
 

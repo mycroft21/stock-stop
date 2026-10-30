@@ -39,6 +39,7 @@ ruff와 ShellCheck는 레포 의존성이 아니라 `scripts/check.sh`가 고정
 DB 없이 두 조각으로 끝난다([ADR 0001](docs/adr/0001-static-site-and-hosting.md), [ADR 0004](docs/adr/0004-hosting-on-shared-server.md)).
 
 1. GitHub Actions(서버 cron이 평일 13:15~14:45·19:15 KST에 실행 요청, 예비 `schedule`, 수동, [ADR 0005](docs/adr/0005-collect-trigger-from-server.md)) → `scripts/fetch_prices.py`(표준 라이브러리만) → `site/data/` JSON → main에 직접 커밋.
+   과거 시세는 매일 밤 `backfill-history` 워크플로가 `site/data/history/`에 1년치씩 거슬러 쌓는다(`scripts/backfill_history.py`). 정기 수집·`/r/` 링크와 파일을 같이 쓰지 않는다.
 2. hi-there와 같은 Oracle Cloud 서버의 컨테이너에서 `server/server.js`(Node 표준 라이브러리만)가 `site/`를 준다. 주소는 `https://stock-stop.duckdns.org`,
    앞단은 hi-there의 Caddy(Host로 나눔). 서버가 5분마다 `git pull` 한다. `/r/*`에는 결과별 미리보기 태그를 넣은 `index.html`을 주고, 실패해도 기본 `index.html`을 준다([ADR 0003](docs/adr/0003-share-preview.md)).
    브라우저는 같은 도메인의 `site/data/`만 읽고, 주소(`/r/…` 경로 또는 `#b=` 해시)로 사는 화면/결과 화면을 고른다.
@@ -82,7 +83,7 @@ DB 없이 두 조각으로 끝난다([ADR 0001](docs/adr/0001-static-site-and-ho
 
 ## 제품 규칙 (구현이 어기면 안 되는 것)
 
-- 증권앱처럼 보이지 않는다. 국내에서 "가짜 주식앱"은 투자사기 용어라 화면·이름 모두 장난감임이 분명해야 한다.
+- 증권앱처럼 보이지 않는다. 국내에서 "가짜 주식앱"은 투자사기 용어라 가짜임이 분명해야 한다. "가짜 매수", "실제로 나간 돈 0원", 하단 고지("진짜 돈은 오가지 않아요")로 전한다. "장난감"을 문구마다 붙이지 않는다.
 - 상승률 순위, 인기 종목, 추천을 넣지 않는다.
 - 모든 화면 하단에 "투자 권유가 아님", "전일 종가 기준, 실시간 아님", 공공데이터 출처를 표기한다.
 - 로그인·쿠키·개인정보 수집이 없다. 분석은 쿠키 없는 Cloudflare Web Analytics만.

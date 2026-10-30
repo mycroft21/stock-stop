@@ -1,0 +1,74 @@
+# 과거 시세 백필(docs/spec/data.md 과거 시세). 매일 밤 site/data/history에 1년치씩 거슬러 쌓아 main에 직접 커밋한다.
+# 정기 수집(site/data)과 파일을 같이 쓰지 않는다. 더 이전 자료가 없다고 확인하면(history/index.json의 history_start) 멈춘다.
+name: backfill-history
+
+on:
+  schedule:
+    # 매일 03:20 KST(cron은 UTC). 정기 수집(13:15~19:15 KST)과 겹치지 않는 시간
+    - cron: "20 18 * * *"
+  workflow_dispatch:
+    inputs:
+      reset:
+        description: 멈춘 백필을 다시 시작한다(멈춤 기록만 지운다)
+        type: boolean
+        default: false
+
+# 정기 수집과 다른 그룹: 쓰는 파일이 겹치지 않고, 정기 수집의 대기 실행을 취소하지 않게 한다
+concurrency:
+  group: backfill-history
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  backfill:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: 과거 시세 받기
+        id: fetch
+        continue-on-error: true
+        timeout-minutes: 30
+        env:
+          DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
+          RESET: ${{ inputs.reset && '1' || '' }}
+        run: |
+          if [[ -n "$RESET" ]]; then python3 scripts/backfill_history.py --reset; fi
+          python3 scripts/backfill_history.py
+      - name: 바뀐 데이터 커밋
+        run: |
+          if [[ ! -d site/data/history ]]; then
+            echo "과거 시세 폴더 없음"
+            exit 0
+          fi
+          find site/data/history -name '*.tmp' -delete
+          git add site/data/history
+          if git diff --cached --quiet; then
+            echo "바뀐 데이터 없음"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          first="$(python3 -c 'import json; print((json.load(open("site/data/history/index.json"))["dates"] or ["-"])[0])')"
+          git commit -q -m "chore(data): 과거 시세 백필 ${first}부터"
+          for attempt in 1 2 3; do
+            if git push -q; then
+              exit 0
+            fi
+            echo "푸시 거부(${attempt}회) — main을 받아 다시 시도한다"
+            git pull -q --rebase origin main
+          done
+          exit 1
+      - name: 백필 실패 표시
+        if: steps.fetch.outcome == 'failure'
+        run: |
+          echo "::error::백필 중 오류가 있었다. 받은 달까지는 커밋했고, 다음 실행이 이어서 받는다."
+          exit 1

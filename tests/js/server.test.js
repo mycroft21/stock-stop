@@ -38,7 +38,7 @@ test("응답 규칙과 캐시 헤더", async () => {
     ["/", 200, "no-cache"],
     ["/data/index.json", 200, "public, max-age=300"],
     ["/data/close/20261001.json", 200, "public, max-age=3600"],
-    ["/assets/og/img1/default.png", 200, "public, max-age=31536000, immutable"],
+    ["/assets/og/img2/default.png", 200, "public, max-age=31536000, immutable"],
     ["/assets/js/app.js", 200, "no-cache"],
     ["/data/close/20261002.json", 404, "no-store"],
     ["/about", 404, "no-store"],
@@ -112,7 +112,7 @@ test("/r/*: 해석 실패·여러 구간도 기본 태그로 200", async () => {
     const res = await get(path);
     assert.equal(res.status, 200, path);
     const html = await res.text();
-    assert.match(html, /<title>\[가짜 매수\] 가짜 매수 장난감<\/title>/, path);
+    assert.match(html, /<title>가짜 매수<\/title>/, path);
     assert.match(html, /<script type="module" src="\/assets\/js\/app\.js">/);
   }
 });
@@ -135,6 +135,6 @@ test("data가 깨져도 /r/*는 기본 태그로 200, d는 유지", async () => 
   const html = await res.text();
   s.close();
   assert.equal(res.status, 200);
-  assert.match(html, /<title>\[가짜 매수\] 가짜 매수 장난감<\/title>/);
+  assert.match(html, /<title>가짜 매수<\/title>/);
   assert.match(html, /\?d=20261002"/);
 });
