@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       days:
-        description: 오늘 이전 며칠 안의 빠진 날짜를 받을지 (백필은 크게)
+        description: 오늘 이전 며칠 안의 빠진 날짜를 받을지 (과거 시세는 backfill-history가 받는다)
         required: true
         default: "10"
       source:

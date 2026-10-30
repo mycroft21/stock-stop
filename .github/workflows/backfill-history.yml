@@ -7,6 +7,11 @@ on:
     # 매일 03:20 KST(cron은 UTC). 정기 수집(13:15~19:15 KST)과 겹치지 않는 시간
     - cron: "20 18 * * *"
   workflow_dispatch:
+    inputs:
+      reset:
+        description: 멈춘 백필을 다시 시작한다(멈춤 기록만 지운다)
+        type: boolean
+        default: false
 
 # 정기 수집과 다른 그룹: 쓰는 파일이 겹치지 않고, 정기 수집의 대기 실행을 취소하지 않게 한다
 concurrency:
@@ -34,10 +39,17 @@ jobs:
         timeout-minutes: 30
         env:
           DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
-        run: python3 scripts/backfill_history.py
+          RESET: ${{ inputs.reset && '1' || '' }}
+        run: |
+          if [[ -n "$RESET" ]]; then python3 scripts/backfill_history.py --reset; fi
+          python3 scripts/backfill_history.py
       - name: 바뀐 데이터 커밋
         run: |
-          find site/data/history -name '*.tmp' -delete 2>/dev/null || true
+          if [[ ! -d site/data/history ]]; then
+            echo "과거 시세 폴더 없음"
+            exit 0
+          fi
+          find site/data/history -name '*.tmp' -delete
           git add site/data/history
           if git diff --cached --quiet; then
             echo "바뀐 데이터 없음"

@@ -28,6 +28,8 @@ function cacheControl(path) {
   if (/^\/data\/(index|stocks|adjust|inactive|holidays)\.json$/.test(path))
     return "public, max-age=300";
   if (path.startsWith("/data/close/")) return "public, max-age=3600";
+  if (path.startsWith("/data/history/close/")) return "public, max-age=86400";
+  if (path.startsWith("/data/history/")) return "public, max-age=300";
   if (path.startsWith("/assets/og/")) return "public, max-age=31536000, immutable";
   return "no-cache";
 }
