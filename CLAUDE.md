@@ -9,7 +9,7 @@ MVP는 사는 화면과 결과 화면 두 개뿐이다(가상 자금·포트폴�
 
 | 무엇 | 어디 |
 |---|---|
-| 요구사항(ID: B·R·C·N·Q) | `docs/requirements.md` — 요구사항의 기준 |
+| 요구사항(ID: B·R·W·C·N·Q) | `docs/requirements.md` — 요구사항의 기준 |
 | 결과 링크 형식, 기준일·체결일, 계산·판정, 테스트 벡터 | `docs/spec/result-link.md` |
 | data 파일 스키마, 조정 이벤트, 수집 규칙, 캐시 | `docs/spec/data.md` |
 | 화면 상태·문구·동작(사는 화면, 결과 화면, 공유) | `docs/spec/screens.md` |
@@ -43,7 +43,7 @@ DB 없이 두 조각으로 끝난다([ADR 0001](docs/adr/0001-static-site-and-ho
    과거 시세는 매일 밤 `backfill-history` 워크플로가 `site/data/history/`에 1년치씩 거슬러 쌓는다(`scripts/backfill_history.py`). 정기 수집·`/r/` 링크와 파일을 같이 쓰지 않는다.
 2. hi-there와 같은 Oracle Cloud 서버의 컨테이너에서 `server/server.js`(Node 표준 라이브러리만)가 `site/`를 준다. 주소는 `https://stock-stop.duckdns.org`,
    앞단은 hi-there의 Caddy(Host로 나눔). 서버가 5분마다 `git pull` 한다. `/r/*`에는 결과별 미리보기 태그를 넣은 `index.html`을 주고, 실패해도 기본 `index.html`을 준다([ADR 0003](docs/adr/0003-share-preview.md)).
-   브라우저는 같은 도메인의 `site/data/`만 읽고, 주소(`/r/…` 경로 또는 `#b=` 해시)로 사는 화면/결과 화면을 고른다.
+   브라우저는 같은 도메인의 `site/data/`만 읽고, 주소(`/r/…` 경로 또는 `#b=` 해시, 그때 샀다면은 `/w/…`)로 화면을 고른다. `/w/`는 고른 날이 이르면 `site/data/history/`도 읽는다.
 
 - 화면은 순수 HTML/CSS/JS, 런타임 의존성·빌드 없음. DOM·fetch 없는 로직(링크, 한국 시간 날짜, 계산)은 `site/assets/js/lib/`에 두고 Node로 테스트한다.
 - 사는 화면은 `stocks.json` + `holidays.json`. 결과 화면은 `index.json` + `stocks.json` + `close/<체결일>.json` + `adjust.json` + `holidays.json`(+ 필요할 때 `inactive.json`).
@@ -55,6 +55,7 @@ DB 없이 두 조각으로 끝난다([ADR 0001](docs/adr/0001-static-site-and-ho
 
 - **결과 링크가 유일한 저장소다.** `/r/<코드>.<기준일>.<금액>.<이유>.<v>`(새 링크) 또는 `#b=<같은 본문>`(처음 형식, 계속 지원). 이미 공유된 링크는 계속 같은 결과로 열려야 한다.
   필드 뜻을 바꾸려면 v를 올리고 v1 해석을 유지한다. 이유 번호의 순서·뜻, 스펙의 테스트 벡터는 고치지 않는다(추가만).
+  그때 샀다면 링크 `/w/<코드>.<날짜>.<금액>.<v>`도 같다([what-if.md](docs/spec/what-if.md)).
 - **기준일은 한국 시간 기준이다.** 기기 시간대와 무관하게 15:30 전이면 그날, 이후면 다음 날. 체결일은 기준일 이상인 첫 거래일.
 - **`site/data/`는 수집 봇만 쓴다.** 사람·PR이 고치면 CI가 실패한다. 가상 데이터는 `.sample-data/`에 둔다.
 - **날짜 파일을 지우지 않는다.** 그날 체결된 링크가 깨진다. data 스키마는 필드·파일 추가만 한다(옛 날짜 파일은 옛 형식으로 남는다).

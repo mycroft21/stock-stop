@@ -107,6 +107,8 @@ class BackfillTest(unittest.TestCase):
         adj = self.history().adjust
         self.assertEqual(adj["000003"][0][:2], ["20260715", 200])
         self.assertEqual(adj["000004"][0][:2], [self.live_first, 300])
+        split = json.loads((self.live / "history" / "adjust" / "0.json").read_text())
+        self.assertEqual(split, adj)
         self.assert_live_untouched()
 
     def test_code_missing_previous_day_uses_last_seen_close(self):

@@ -4,6 +4,8 @@ import {
   cachedHolidays,
   loadBundle,
   loadClose,
+  loadClosePath,
+  loadHistoryFile,
   loadHolidays,
   loadStocks,
   refreshIfStale,
@@ -13,10 +15,29 @@ import { VERDICT_TEXT } from "./lib/calc.js";
 import { changeText, comma, dateText, elapsedText, pctText, won, wonKorean } from "./lib/format.js";
 import { buyGuide, filledLine, receiptLines } from "./lib/guide.js";
 import { addDays, kstToday, msUntilNextBoundary } from "./lib/kst.js";
-import { linkPath, linkUrl, parseLocation, REASONS, SERVICE_NAME } from "./lib/link.js";
+import {
+  linkPath,
+  linkUrl,
+  parseLocation,
+  REASONS,
+  SERVICE_NAME,
+  whatIfPath,
+  whatIfUrl,
+} from "./lib/link.js";
+import { whatIfTitle } from "./lib/preview.js";
 import { fillDateOf, isCertainlyPending, nameOf, resolve, stockOf } from "./lib/resolve.js";
 import { buildIndex, search } from "./lib/search.js";
 import { nextExpectedTradingDay } from "./lib/trading.js";
+import {
+  aboutAgo,
+  mergedView,
+  needsHistory,
+  resolveWhatIf,
+  selectableRange,
+  WHATIF_VERDICT,
+  whatIfFillDate,
+  yearsAgo,
+} from "./lib/whatif.js";
 
 const $ = (id) => document.getElementById(id);
 const MAX_AMOUNT = 1e12;
@@ -240,6 +261,64 @@ function updateBuyButton() {
   const why = buyBlocker();
   $("buy-btn").setAttribute("aria-disabled", String(Boolean(why)));
   $("buy-why").textContent = why;
+  renderWhatIfBox();
+}
+
+// ---------- 그때 샀다면 칸 (docs/spec/what-if.md 사는 화면) ----------
+
+let whatIfHistoryIndex;
+
+function ymdToInput(ymd) {
+  return `${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}`;
+}
+
+function whatIfRange() {
+  const b = cachedBundle();
+  if (!b) return null;
+  return selectableRange(b.index, whatIfHistoryIndex, b.stocks.date);
+}
+
+function renderWhatIfBox() {
+  const range = whatIfRange();
+  const blocker = buyBlocker();
+  const t = today();
+  for (const btn of document.querySelectorAll("[data-years]")) {
+    const date = yearsAgo(t, Number(btn.dataset.years));
+    const outOfRange = !range || date < range.start;
+    btn.setAttribute("aria-disabled", String(Boolean(blocker) || outOfRange));
+    btn.dataset.why = blocker || (outOfRange ? `아직 ${btn.dataset.years}년 전 자료가 없어요` : "");
+  }
+  const input = $("whatif-date");
+  if (range) {
+    input.min = ymdToInput(range.start);
+    input.max = ymdToInput(range.end);
+    $("whatif-range").textContent =
+      `${dateText(range.start, t)}부터 ${dateText(range.end, t)}까지 고를 수 있어요. 지금 상장된 종목만 있어요.`;
+  }
+  $("whatif-why").textContent = blocker;
+}
+
+function goWhatIf(date) {
+  const range = whatIfRange();
+  const why =
+    buyBlocker() ||
+    (!range || date < range.start || date > range.end ? "그 날짜는 고를 수 없어요" : "");
+  if (why) {
+    $("whatif-why").textContent = why;
+    return;
+  }
+  const link = { code: state.picked.code, date, amount: state.amount };
+  history.pushState(null, "", whatIfPath(link));
+  route();
+}
+
+async function initWhatIfBox() {
+  try {
+    whatIfHistoryIndex = await loadHistoryFile("index.json");
+  } catch {
+    whatIfHistoryIndex = null;
+  }
+  renderWhatIfBox();
 }
 
 function onBuy() {
@@ -271,6 +350,8 @@ async function initBuyData(noCache = false) {
     setFooterDate(b.stocks);
     renderSearchResults($("q").value, false);
     renderPicked();
+    renderWhatIfBox();
+    initWhatIfBox();
   } catch {
     $("search-status").textContent = "종목 목록을 불러오지 못했어요";
     $("stocks-retry").hidden = false;
@@ -312,6 +393,23 @@ function setupBuy() {
     });
   }
   $("buy-btn").addEventListener("click", onBuy);
+  for (const btn of document.querySelectorAll("[data-years]")) {
+    btn.addEventListener("click", () => {
+      if (btn.getAttribute("aria-disabled") === "true") {
+        $("whatif-why").textContent = btn.dataset.why;
+        return;
+      }
+      goWhatIf(yearsAgo(today(), Number(btn.dataset.years)));
+    });
+  }
+  $("whatif-go").addEventListener("click", () => {
+    const v = $("whatif-date").value.replaceAll("-", "");
+    if (!/^\d{8}$/.test(v)) {
+      $("whatif-why").textContent = buyBlocker() || "날짜를 골라 주세요";
+      return;
+    }
+    goWhatIf(v);
+  });
   renderReasons();
   renderAmount();
   renderGuide();
@@ -642,12 +740,229 @@ function retryScreen(link) {
   );
 }
 
+// ---------- 그때 샀다면 결과 ----------
+
+function prefillBuy(link, named) {
+  const b = cachedBundle();
+  const s = b && stockOf(b.stocks, link.code);
+  if (s) {
+    state.picked = { code: link.code, name: named?.name ?? s.name, market: s.market };
+    $("q").value = state.picked.name;
+  }
+  state.amount = link.amount;
+  renderPicked();
+  renderAmount();
+  goBuy();
+}
+
+function whatIfButtons(link, named, share) {
+  return actions(
+    share,
+    el(
+      "button",
+      { type: "button", class: "secondary", onclick: () => prefillBuy(link, named) },
+      "다른 날짜로 보기",
+    ),
+    buyAgainButton("가짜로 사보기"),
+  );
+}
+
+function renderWhatIfResult(link, r) {
+  const t = today();
+  const name = r.named?.name ?? link.code;
+  const ago = aboutAgo(link.date, t);
+  const pct = pctText(r.pctHundredths);
+  const verdict = WHATIF_VERDICT[r.verdict];
+  const adjusted = r.factor !== 1;
+  const adjFillWon = Math.sign(r.adjustedFill) * Math.round(Math.abs(r.adjustedFill));
+  const [share, shareStatus] = shareButton("결과 공유하기", () => ({
+    text: whatIfTitle(link, r, t),
+    url: whatIfUrl(link, r.current.date),
+  }));
+  const verb = r.verdict === "even" ? "샀어도" : "샀으면";
+  const fillNote =
+    r.fillDate === link.date
+      ? dateText(r.fillDate, t)
+      : `${dateText(r.fillDate, t)}, 고른 날 다음 거래일`;
+  return [
+    el("h1", { tabindex: "-1", class: "verdict" }, el("span", { class: "stamp" }, verdict)),
+    el(
+      "p",
+      { class: "verdict-line" },
+      `${name}, ${dateText(link.date, t)}${ago ? `(${ago})` : ""}에 ${verb} ${dateText(r.current.date, t)} 종가 기준 ${pct}`,
+    ),
+    r.verdict === "missed" ? el("p", {}, `벌었을 돈 ${won(r.diff)}`) : null,
+    r.verdict === "good" ? el("p", {}, `날렸을 돈 ${won(Math.abs(r.diff))}`) : null,
+    el(
+      "div",
+      { class: "receipt" },
+      el(
+        "dl",
+        {},
+        el("dt", {}, "그날 종가"),
+        el(
+          "dd",
+          {},
+          adjusted
+            ? `${won(r.fillPrice)} → 맞춘 값 ${won(adjFillWon)} (${fillNote})`
+            : `${won(r.fillPrice)} (${fillNote})`,
+        ),
+        el("dt", {}, "최근 종가"),
+        el("dd", {}, `${won(r.current.price)} (${dateText(r.current.date, t)})`),
+        el("dt", {}, "금액"),
+        el("dd", {}, won(link.amount)),
+      ),
+      adjusted
+        ? el(
+            "p",
+            { class: "hint" },
+            `그사이 분할·감자 등이 있어 그날 종가를 ${won(adjFillWon)}으로 맞춰 계산했어요`,
+          )
+        : null,
+      r.current.inactive
+        ? el(
+            "p",
+            { class: "hint" },
+            `${dateText(r.current.date, t)} 이후 거래 정보가 없어요(거래정지·상장폐지 등). 그날 종가로 계산했어요`,
+          )
+        : null,
+      el(
+        "p",
+        { class: "hint" },
+        "그때 산 기록이 아니라 가정 계산이에요. 지금 상장된 종목만 고를 수 있고, 배당은 빼고 계산했어요.",
+      ),
+    ),
+    whatIfButtons(link, r.named, share),
+    shareStatus,
+  ];
+}
+
+async function showWhatIf(link, noCache = false) {
+  const token = ++resultToken;
+  const box = $("result");
+  const draw = (nodes, title) => {
+    if (token !== resultToken) return;
+    box.replaceChildren(...nodes.filter(Boolean));
+    $("result-status").textContent = box.querySelector("h1")?.textContent ?? "";
+    showScreen("result", title, !firstDraw);
+    firstDraw = false;
+  };
+  const t = today();
+  const message = (title, named, detail) => {
+    const nodes = [el("h1", { tabindex: "-1" }, title), detail ? el("p", {}, detail) : null];
+    nodes.push(whatIfButtons(link, named, null));
+    return nodes;
+  };
+  const retry = () =>
+    messageScreen(
+      "불러오지 못했어요",
+      null,
+      el(
+        "button",
+        { type: "button", class: "primary", onclick: () => showWhatIf(link, true) },
+        "다시 시도",
+      ),
+    );
+  if (link.date >= t) {
+    draw(message("아직 오지 않은 날짜예요", null), SERVICE_NAME);
+    return;
+  }
+  draw([el("h1", { tabindex: "-1" }, "불러오는 중이에요")], SERVICE_NAME);
+  let live;
+  let historyData = null;
+  try {
+    live = await loadBundle(noCache);
+    setFooterDate(live.stocks);
+    if (live.index.v === 1 && needsHistory(link, live.index)) {
+      const hIndex = await loadHistoryFile("index.json");
+      if (hIndex) {
+        const part = await loadHistoryFile(`adjust/${link.code[0]}.json`);
+        historyData = { index: hIndex, adjust: part ?? {} };
+      }
+    }
+  } catch {
+    draw(retry(), SERVICE_NAME);
+    return;
+  }
+  const ctx = { today: t, live, history: historyData };
+  if (live.index.v === 1 && (!historyData || historyData.index.v === 1)) {
+    const view = mergedView(live, historyData);
+    const fill = whatIfFillDate(view, link.date);
+    if (fill && fill >= view.start && live.stocks.date >= fill) {
+      try {
+        ctx.close = (await loadClosePath(view.closePath(fill), noCache)) ?? undefined;
+      } catch {
+        draw(retry(), SERVICE_NAME);
+        return;
+      }
+    }
+  }
+  const r = resolveWhatIf(link, ctx);
+  const name = r.named?.name ?? link.code;
+  const title = `${name} 그때 샀다면 · ${SERVICE_NAME}`;
+  const start = r.start ? dateText(r.start, t) : "";
+  switch (r.state) {
+    case "future":
+      draw(message("아직 오지 않은 날짜예요", r.named), title);
+      break;
+    case "version":
+      draw(
+        messageScreen(
+          "새 버전이 나왔어요. 다시 열어 주세요",
+          null,
+          el(
+            "button",
+            { type: "button", class: "primary", onclick: () => location.reload() },
+            "다시 열기",
+          ),
+        ),
+        SERVICE_NAME,
+      );
+      break;
+    case "before":
+      draw(
+        message(
+          r.reason === "no_data"
+            ? "그 날짜 시세 자료는 없어요"
+            : r.reason === "gave_up"
+              ? "그 이전 시세는 받지 못했어요"
+              : "아직 그 날짜 자료를 모으는 중이에요",
+          r.named,
+          `${start} 이후로 골라 보세요.`,
+        ),
+        title,
+      );
+      break;
+    case "notyet":
+      draw(message("아직 그날 시세가 없어요", r.named), title);
+      break;
+    case "noprice":
+      draw(
+        message("그날은 이 종목 시세가 없어요", r.named, "상장 전이거나 거래가 없던 날이에요."),
+        title,
+      );
+      break;
+    case "nostock":
+      draw(message("종목 정보를 찾을 수 없어요", r.named), title);
+      break;
+    case "sameday":
+      draw(message("그날이 마지막 종가예요", r.named, "더 앞 날짜로 골라 보세요."), title);
+      break;
+    default:
+      draw(renderWhatIfResult(link, r), title);
+  }
+}
+
 // ---------- 화면 고르기 ----------
 
 function route() {
   const where = parseLocation(location.pathname, location.hash);
   if (where.kind === "result") {
     showResult(where.link);
+    return;
+  }
+  if (where.kind === "whatif") {
+    showWhatIf(where.link);
     return;
   }
   resultToken++; // 아직 끝나지 않은 결과 화면이 나중에 덮어쓰지 않게

@@ -1,4 +1,4 @@
-// site/를 주고 /r/*에 결과별 미리보기 태그를 넣는 서버 (docs/spec/share-preview.md). Node 표준 라이브러리만 쓴다.
+// site/를 주고 /r/*·/w/*에 결과별 미리보기 태그를 넣는 서버 (docs/spec/share-preview.md). Node 표준 라이브러리만 쓴다.
 // 요청 경로·링크 본문·IP를 로그에 쓰지 않는다. 오류는 err.code만 남긴다.
 
 import { readFile, realpath, stat } from "node:fs/promises";
@@ -7,8 +7,14 @@ import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { kstToday } from "../site/assets/js/lib/kst.js";
 import { parseLocation, SERVICE_NAME } from "../site/assets/js/lib/link.js";
-import { previewTags, validD } from "../site/assets/js/lib/preview.js";
+import { previewTags, validD, whatIfTags } from "../site/assets/js/lib/preview.js";
 import { fillDateOf, resolve as resolveLink } from "../site/assets/js/lib/resolve.js";
+import {
+  mergedView,
+  needsHistory,
+  resolveWhatIf,
+  whatIfFillDate,
+} from "../site/assets/js/lib/whatif.js";
 
 const SITE = fileURLToPath(new URL("../site/", import.meta.url));
 
@@ -85,6 +91,39 @@ export function createApp({ dataDir } = {}) {
     return JSON.parse(await readFile(join(dataRoot, ...parts), "utf8"));
   }
 
+  async function readJsonOrNull(...parts) {
+    try {
+      return await readJson(...parts);
+    } catch (err) {
+      if (err?.code === "ENOENT") return null;
+      throw err;
+    }
+  }
+
+  async function resolveWhatIfFromDisk(link, today) {
+    const [index, stocks, adjust, inactive] = await Promise.all(
+      ["index", "stocks", "adjust", "inactive"].map((n) => readJson(`${n}.json`)),
+    );
+    const live = { index, stocks, adjust, inactive };
+    let history = null;
+    if (index.v === 1 && needsHistory(link, index)) {
+      const hIndex = await readJsonOrNull("history", "index.json");
+      if (hIndex) {
+        const part = await readJsonOrNull("history", "adjust", `${link.code[0]}.json`);
+        history = { index: hIndex, adjust: part ?? {} };
+      }
+    }
+    const ctx = { today, live, history };
+    if (index.v === 1 && (!history || history.index.v === 1)) {
+      const view = mergedView(live, history);
+      const fill = whatIfFillDate(view, link.date);
+      if (fill && fill >= view.start && stocks.date >= fill) {
+        ctx.close = await readJsonOrNull(...view.closePath(fill).split("/").slice(2));
+      }
+    }
+    return resolveWhatIf(link, ctx);
+  }
+
   async function renderPreview(pathname, search) {
     const html = await readIndexHtml();
     if (!html) throw new Error("no index.html");
@@ -92,13 +131,17 @@ export function createApp({ dataDir } = {}) {
     const end = html.indexOf("<!-- og:end -->");
     const withoutBeacon = html.replace(/<!-- beacon:start -->[\s\S]*?<!-- beacon:end -->/, "");
     if (start < 0 || end < 0) return withoutBeacon;
+    const whatIf = pathname.startsWith("/w/");
+    const tagsOf = whatIf ? whatIfTags : previewTags;
     let tags;
     try {
       const today = kstToday(Date.now());
       const where = parseLocation(pathname, "");
-      const link = where.kind === "result" ? where.link : null;
+      const link = where.kind === "result" || where.kind === "whatif" ? where.link : null;
       let resolved = null;
-      if (link) {
+      if (link && whatIf) {
+        resolved = await resolveWhatIfFromDisk(link, today);
+      } else if (link) {
         const [index, stocks, adjust, inactive] = await Promise.all(
           ["index", "stocks", "adjust", "inactive"].map((n) => readJson(`${n}.json`)),
         );
@@ -107,10 +150,10 @@ export function createApp({ dataDir } = {}) {
         if (fill && stocks.date >= fill) ctx.close = await readJson("close", `${fill}.json`);
         resolved = resolveLink(link, ctx);
       }
-      tags = previewTags({ link, body: pathname.slice(3), d: validD(search), resolved, today });
+      tags = tagsOf({ link, body: pathname.slice(3), d: validD(search), resolved, today });
     } catch (err) {
       logError("preview", err);
-      tags = previewTags({
+      tags = tagsOf({
         link: null,
         body: pathname.slice(3),
         d: validD(search),
@@ -172,7 +215,7 @@ export function createApp({ dataDir } = {}) {
       const pathname = q < 0 ? raw : raw.slice(0, q);
       const search = q < 0 ? "" : raw.slice(q);
 
-      if (pathname.startsWith("/r/")) {
+      if (pathname.startsWith("/r/") || pathname.startsWith("/w/")) {
         let html;
         try {
           html = await renderPreview(pathname, search);

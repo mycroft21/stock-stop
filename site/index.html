@@ -74,6 +74,24 @@
       <button id="buy-btn" type="button" class="primary" aria-disabled="true" aria-describedby="buy-why">가짜로 사기</button>
       <p id="buy-why" class="hint"></p>
     </div>
+
+    <section class="whatif-box" aria-labelledby="whatif-title">
+      <h2 id="whatif-title">그때 샀다면?</h2>
+      <fieldset class="chips">
+        <legend class="sr-only">몇 년 전에 샀다면</legend>
+        <button type="button" class="chip" data-years="1" aria-describedby="whatif-why">1년 전</button>
+        <button type="button" class="chip" data-years="3" aria-describedby="whatif-why">3년 전</button>
+        <button type="button" class="chip" data-years="5" aria-describedby="whatif-why">5년 전</button>
+        <button type="button" class="chip" data-years="10" aria-describedby="whatif-why">10년 전</button>
+      </fieldset>
+      <div class="whatif-date">
+        <label for="whatif-date">날짜 고르기</label>
+        <input id="whatif-date" type="date">
+        <button id="whatif-go" type="button" class="secondary" aria-describedby="whatif-why">보기</button>
+      </div>
+      <p id="whatif-range" class="hint"></p>
+      <p id="whatif-why" class="hint" aria-live="polite"></p>
+    </section>
   </section>
 
   <section id="result" class="screen result" hidden></section>

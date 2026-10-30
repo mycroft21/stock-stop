@@ -23,6 +23,12 @@ before(async () => {
   await w("inactive.json", {});
   await w("holidays.json", {});
   await w("close/20261001.json", { "005930": 10000 });
+  await mkdir(join(dir, "history", "close"), { recursive: true });
+  await mkdir(join(dir, "history", "adjust"));
+  await w("history/index.json", { v: 1, dates: ["20260930"], live_first: "20261001" });
+  await w("history/close/20260930.json", { "005930": 40000 });
+  // 경계 날(20261001) 4:1 분할: 40000 → 10000
+  await w("history/adjust/0.json", { "005930": [["20261001", 10000, 40000]] });
   await symlink("/etc", join(dir, "escape"));
   server = createServer(createApp({ dataDir: dir }));
   await new Promise((r) => server.listen(0, r));
@@ -92,10 +98,7 @@ test("/r/*: 결과별 태그, 이스케이프, og:url 정규화, 비콘 없음",
   assert.equal(res.headers.get("cache-control"), "no-cache");
   assert.equal(res.headers.get("etag"), null);
   const html = await res.text();
-  assert.match(
-    html,
-    /<title>\[가짜 매수\] 삼성&lt;전자&gt; 참았더니 −10\.00%, 참길 잘했어요<\/title>/,
-  );
+  assert.match(html, /<title>삼성&lt;전자&gt; 참았더니 −10\.00%, 참길 잘했어요<\/title>/);
   assert.match(
     html,
     /og:url" content="https:\/\/stock-stop\.duckdns\.org\/r\/005930\.20261001\.1000000\.0\.1\?d=20261002"/,
@@ -137,4 +140,24 @@ test("data가 깨져도 /r/*는 기본 태그로 200, d는 유지", async () => 
   assert.equal(res.status, 200);
   assert.match(html, /<title>가짜 매수<\/title>/);
   assert.match(html, /\?d=20261002"/);
+});
+
+test("/w/*: 그때 샀다면 미리보기(정기·과거 시세, 경계 분할)", async () => {
+  const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10).replaceAll("-", "");
+  assert.ok(today > "20261002");
+  const live = await (await get("/w/005930.20261001.1000000.1?d=20261002")).text();
+  assert.match(live, /<title>삼성&lt;전자&gt; [^<]*에 샀으면 −10\.00%… 거지 될 뻔<\/title>/);
+  assert.match(
+    live,
+    /og:url" content="https:\/\/stock-stop\.duckdns\.org\/w\/005930\.20261001\.1000000\.1\?d=20261002"/,
+  );
+  assert.match(live, /whatif-down\.png/);
+  assert.doesNotMatch(live, /beacon:start/);
+  // 과거 시세에서 체결, 경계 날 분할 반영: 40000×1/4 = 10000 → 9000 = −10%
+  const past = await (await get("/w/005930.20260930.1000000.1")).text();
+  assert.match(past, /−10\.00%… 거지 될 뻔/);
+  // 자료 시작(9월 1일)보다 이르면 기본 태그
+  const early = await (await get("/w/005930.20260801.1000000.1")).text();
+  assert.match(early, /<title>가짜 매수<\/title>/);
+  assert.equal((await get("/w/bad")).status, 200);
 });

@@ -112,3 +112,35 @@ export async function refreshIfStale() {
 export function within(promise, ms, fallback = null) {
   return Promise.race([promise, new Promise((r) => setTimeout(() => r(fallback), ms))]);
 }
+
+/** 404면 null, 그 밖의 실패는 throw */
+async function fetchJsonOrNull(path, noCache) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  try {
+    const res = await fetch(path, { signal: ctrl.signal, cache: noCache ? "no-cache" : "default" });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const historyFiles = new Map();
+
+/** 과거 시세 파일(그때 샀다면). 백필 중 index와 adjust가 어긋나지 않게 늘 재검증(no-cache)한다. 없으면 null. */
+export function loadHistoryFile(name) {
+  if (historyFiles.has(name)) return historyFiles.get(name);
+  const p = fetchJsonOrNull(`/data/history/${name}`, true);
+  historyFiles.set(name, p);
+  p.catch(() => historyFiles.delete(name));
+  return p;
+}
+
+/** 경로로 종가 파일(정기·과거) */
+export function loadClosePath(path, noCache = false) {
+  const m = /^\/data\/close\/(\d{8})\.json$/.exec(path);
+  if (m) return loadClose(m[1], noCache);
+  return loadHistoryFile(path.replace("/data/history/", ""));
+}
