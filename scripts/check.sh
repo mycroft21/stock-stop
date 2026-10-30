@@ -24,7 +24,7 @@ run_pinned() {
 }
 
 step "shellcheck"
-run_pinned "shellcheck-py==${SHELLCHECK_PY_VERSION}" shellcheck scripts/*.sh
+run_pinned "shellcheck-py==${SHELLCHECK_PY_VERSION}" shellcheck scripts/*.sh deploy/*.sh
 
 step "python: ruff lint, format"
 run_pinned "ruff==${RUFF_VERSION}" ruff check .

@@ -1,0 +1,249 @@
+/* 최소 스타일 (docs/spec/screens.md 최소 스타일). 시각 톤은 미정이라 의미 단위 클래스만 두고 꾸미지 않는다. */
+:root {
+  --bg: #fff;
+  --fg: #1b1b1b;
+  --muted: #5f6368;
+  --line: #d0d3d8;
+  --accent: #3a57c4;
+  --stamp: #b3261e;
+  --error: #b3261e;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121212;
+    --fg: #ececec;
+    --muted: #a6abb3;
+    --line: #3a3d42;
+    --accent: #8ea6ff;
+    --stamp: #ff8a80;
+    --error: #ff8a80;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+main,
+.notice {
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+h1 {
+  font-size: 1.4rem;
+  margin: 0.5rem 0;
+}
+
+h1:focus {
+  outline: none;
+}
+
+.intro,
+.hint {
+  color: var(--muted);
+  margin: 0.25rem 0;
+}
+
+.error {
+  color: var(--error);
+  margin: 0.25rem 0;
+  min-height: 0;
+}
+
+.field {
+  margin: 1rem 0;
+  border: 0;
+  padding: 0;
+}
+
+label,
+legend {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+input[type="text"] {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.5rem 1rem;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+button.primary {
+  width: 100%;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+  font-weight: 700;
+}
+
+button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.chips {
+  border: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  font-weight: 700;
+}
+
+[role="listbox"] {
+  margin: 0.25rem 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  max-height: 18rem;
+  overflow-y: auto;
+}
+
+[role="option"] {
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  cursor: pointer;
+  border-bottom: 1px solid var(--line);
+}
+
+[role="option"][aria-selected="true"] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.option-meta {
+  color: var(--muted);
+  margin-left: 0.5rem;
+}
+
+.picked,
+.receipt {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+  margin: 1rem 0;
+}
+
+.receipt dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0.5rem 0;
+}
+
+.receipt dt {
+  color: var(--muted);
+}
+
+.receipt dd {
+  margin: 0;
+  text-align: right;
+}
+
+.stamp {
+  display: inline-block;
+  border: 3px solid var(--stamp);
+  color: var(--stamp);
+  border-radius: 6px;
+  padding: 0.25rem 0.75rem;
+  font-weight: 800;
+  transform: rotate(-6deg);
+  margin: 0.5rem 0;
+}
+
+.stamp.just {
+  animation: stamp 0.4s ease-out;
+}
+
+@keyframes stamp {
+  from {
+    transform: scale(2) rotate(-6deg);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1) rotate(-6deg);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stamp.just {
+    animation: none;
+  }
+}
+
+.verdict-line {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.actions {
+  display: grid;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+.copy-box input {
+  margin-top: 0.5rem;
+}
+
+.notice {
+  color: var(--muted);
+  font-size: 0.85rem;
+  border-top: 1px solid var(--line);
+}
+
+.notice p {
+  margin: 0.25rem 0;
+}

@@ -1,0 +1,118 @@
+// server/server.js 응답 규칙 (docs/spec/share-preview.md 응답 규칙, 캐시 헤더, /r/* 처리)
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+import { createApp } from "../../server/server.js";
+
+let base;
+let server;
+
+before(async () => {
+  const dir = await mkdtemp(join(tmpdir(), "stock-stop-"));
+  await mkdir(join(dir, "close"));
+  const w = (name, obj) => writeFile(join(dir, name), JSON.stringify(obj));
+  await w("index.json", { v: 1, dates: ["20261001", "20261002"] });
+  await w("stocks.json", {
+    date: "20261002",
+    items: [["005930", "삼성<전자>", "KOSPI", 9000, -10]],
+  });
+  await w("adjust.json", {});
+  await w("inactive.json", {});
+  await w("holidays.json", {});
+  await w("close/20261001.json", { "005930": 10000 });
+  await symlink("/etc", join(dir, "escape"));
+  server = createServer(createApp({ dataDir: dir }));
+  await new Promise((r) => server.listen(0, r));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(() => server.close());
+
+const get = (path, init) => fetch(base + path, init);
+
+test("응답 규칙과 캐시 헤더", async () => {
+  const cases = [
+    ["/", 200, "no-cache"],
+    ["/data/index.json", 200, "public, max-age=300"],
+    ["/data/close/20261001.json", 200, "public, max-age=3600"],
+    ["/assets/og/img1/default.png", 200, "public, max-age=31536000, immutable"],
+    ["/assets/js/app.js", 200, "no-cache"],
+    ["/data/close/20261002.json", 404, "no-store"],
+    ["/about", 404, "no-store"],
+  ];
+  for (const [path, status, cc] of cases) {
+    const res = await get(path);
+    assert.equal(res.status, status, path);
+    assert.equal(res.headers.get("cache-control"), cc, path);
+    assert.equal(res.headers.get("referrer-policy"), "strict-origin", path);
+  }
+});
+
+test("정적 경로 규칙: 탈출·인코딩·점 파일은 404", async () => {
+  for (const path of [
+    "/data/%2e%2e/index.json",
+    "/assets%2Fjs/app.js",
+    "/data/close/%00",
+    "/data/close/%zz",
+    "/.git/config",
+    "/assets/.hidden",
+    "//etc/passwd",
+    "/assets/",
+    "/data/escape/passwd",
+    "/server/server.js",
+  ]) {
+    const res = await get(path);
+    assert.equal(res.status, 404, path);
+  }
+});
+
+test("ETag와 304, HEAD, 405", async () => {
+  const res = await get("/data/index.json");
+  const etag = res.headers.get("etag");
+  assert.match(etag, /^"\d+-\d+"$/);
+  for (const inm of [etag, `W/${etag}`, `"x", ${etag}`, "*"]) {
+    const r = await get("/data/index.json", { headers: { "If-None-Match": inm } });
+    assert.equal(r.status, 304, inm);
+    assert.equal(r.headers.get("etag"), etag);
+  }
+  const head = await get("/", { method: "HEAD" });
+  assert.equal(head.status, 200);
+  assert.ok(Number(head.headers.get("content-length")) > 0);
+  const post = await get("/", { method: "POST" });
+  assert.equal(post.status, 405);
+  assert.equal(post.headers.get("allow"), "GET, HEAD");
+});
+
+test("/r/*: 결과별 태그, 이스케이프, og:url 정규화, 비콘 없음", async () => {
+  const res = await get("/r/005930.20261001.1000000.0.1?d=20261002&fbclid=x");
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("cache-control"), "no-cache");
+  assert.equal(res.headers.get("etag"), null);
+  const html = await res.text();
+  assert.match(
+    html,
+    /<title>\[가짜 매수\] 삼성&lt;전자&gt; 참았더니 −10\.00%, 참길 잘했어요<\/title>/,
+  );
+  assert.match(
+    html,
+    /og:url" content="https:\/\/stock-stop\.duckdns\.org\/r\/005930\.20261001\.1000000\.0\.1\?d=20261002"/,
+  );
+  assert.match(html, /result-good\.png/);
+  assert.doesNotMatch(html, /beacon:start/);
+  for (const tag of ["og:title", "og:description", "og:image", "twitter:title", "twitter:image"]) {
+    assert.equal(html.split(`"${tag}"`).length - 1, 1, tag);
+  }
+});
+
+test("/r/*: 해석 실패·여러 구간도 기본 태그로 200", async () => {
+  for (const path of ["/r/", "/r/bad/x/", "/r/005930.20261001.1000000.0.1/"]) {
+    const res = await get(path);
+    assert.equal(res.status, 200, path);
+    const html = await res.text();
+    assert.match(html, /<title>\[가짜 매수\] 가짜 매수 장난감<\/title>/, path);
+    assert.match(html, /<script type="module" src="\/assets\/js\/app\.js">/);
+  }
+});

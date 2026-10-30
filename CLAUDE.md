@@ -27,6 +27,7 @@ npm run format                                     # Biome 자동 수정
 node --test tests/js/<file>.test.js                # JS 테스트 하나 (--test-name-pattern으로 골라 실행)
 PYTHONPATH=scripts python3 -m unittest discover -s tests/python -k <pattern>   # Python 테스트 골라 실행
 python3 scripts/fetch_prices.py --sample --out .sample-data   # 키 없이 가상 data (site/data에는 못 쓴다)
+node server/server.js --port 8080 [--data .sample-data]        # 로컬 미리보기(운영과 같은 서버)
 ```
 
 실제 API(`fetch_prices.py`, `probe_api.py`)는 이 클라우드 세션에서 못 부른다. 확인이 필요하면 probe-api 워크플로를 돌린다.

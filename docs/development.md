@@ -31,7 +31,7 @@ python3 scripts/fetch_prices.py --sample --out .sample-data   # API 키 없이 �
 python3 scripts/probe_api.py                                  # API 실제 동작 확인 (키 필요)
 ```
 
-화면이 들어오면 생기는 명령(스펙 기준): `node server/server.js --data .sample-data`(로컬 미리보기, 운영과 같은 서버. `/data/`를 가상 데이터로).
+로컬 미리보기: `node server/server.js --port 8080` 후 http://localhost:8080 (운영과 같은 서버). 가상 데이터로 보려면 `--data .sample-data`.
 
 Claude Code 클라우드 세션에서는 `data.go.kr` 접근이 막혀 있다(2026-10). 실제 API 확인은 Actions(probe-api)나 로컬에서 하고,
 테스트는 가짜 응답을 쓴다.

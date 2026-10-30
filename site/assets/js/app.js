@@ -1,0 +1,677 @@
+// 화면 코드 (docs/spec/screens.md). 계산·해석은 lib/에 있고, 여기서는 DOM과 data 받기만 다룬다.
+import { cachedBundle, loadBundle, loadClose, loadHolidays, refreshIfStale } from "./data.js";
+import { VERDICT_TEXT } from "./lib/calc.js";
+import { changeText, comma, dateText, elapsedText, pctText, won, wonKorean } from "./lib/format.js";
+import { buyGuide, filledLine, receiptLines } from "./lib/guide.js";
+import { addDays, kstToday, msUntilNextBoundary } from "./lib/kst.js";
+import { linkPath, linkUrl, parseLocation, REASONS, SERVICE_NAME } from "./lib/link.js";
+import { fillDateOf, isCertainlyPending, nameOf, resolve, stockOf } from "./lib/resolve.js";
+import { buildIndex, search } from "./lib/search.js";
+import { nextExpectedTradingDay } from "./lib/trading.js";
+
+const $ = (id) => document.getElementById(id);
+const MAX_AMOUNT = 1e12;
+
+const state = {
+  searchIndex: null,
+  picked: null, // { code, name, market }
+  amount: null, // 정수 또는 null
+  reason: 0,
+  shownE: null,
+  justBought: null, // { body, cutoffChanged }
+  lastResults: [],
+  active: -1,
+  screen: null,
+};
+
+// ---------- 공통 ----------
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v);
+  }
+  for (const c of children.flat()) {
+    if (c !== null && c !== undefined && c !== false) node.append(c);
+  }
+  return node;
+}
+
+function today() {
+  return kstToday(Date.now());
+}
+
+function setFooterDate(stocks) {
+  $("data-date").textContent = stocks ? dateText(stocks.date, today()) : "전일";
+}
+
+function goBuy() {
+  history.pushState(null, "", "/");
+  route();
+}
+
+function showScreen(name, title) {
+  const changed = state.screen !== null && state.screen !== name;
+  state.screen = name;
+  $("buy").hidden = name !== "buy";
+  $("result").hidden = name !== "result";
+  document.title = title;
+  if (changed) document.querySelector(`#${name} h1`)?.focus();
+}
+
+// ---------- 사는 화면 ----------
+
+function renderSearchResults(query, composing) {
+  const status = $("search-status");
+  const list = $("results");
+  const input = $("q");
+  if (!state.searchIndex) {
+    status.textContent = "종목 목록을 불러오는 중이에요";
+    return;
+  }
+  if (!query.trim()) {
+    list.hidden = true;
+    input.setAttribute("aria-expanded", "false");
+    status.textContent = "종목 이름이나 코드를 입력해 주세요";
+    return;
+  }
+  const { results, more } = search(state.searchIndex, query);
+  if (!results.length && composing && state.lastResults.length) return;
+  state.lastResults = results;
+  state.active = -1;
+  input.removeAttribute("aria-activedescendant");
+  list.replaceChildren(
+    ...results.map((s, i) =>
+      el(
+        "div",
+        { role: "option", id: `opt-${i}`, "aria-selected": "false", onclick: () => pick(s) },
+        s.name,
+        el("span", { class: "option-meta" }, `${s.code} · ${s.market}`),
+      ),
+    ),
+  );
+  list.hidden = !results.length;
+  input.setAttribute("aria-expanded", String(results.length > 0));
+  if (!results.length) {
+    status.textContent = `'${query.trim()}'에 맞는 종목이 없어요. 국내 상장 주식만 있어요(ETF·ETN 제외).`;
+  } else {
+    status.textContent = more ? "더 있어요. 조금 더 입력해 보세요" : `${results.length}개 찾았어요`;
+  }
+}
+
+function setActive(i) {
+  const opts = $("results").children;
+  if (!opts.length) return;
+  state.active = (i + opts.length) % opts.length;
+  for (const [j, o] of [...opts].entries())
+    o.setAttribute("aria-selected", String(j === state.active));
+  opts[state.active].scrollIntoView({ block: "nearest" });
+  $("q").setAttribute("aria-activedescendant", opts[state.active].id);
+}
+
+function closeList() {
+  $("results").hidden = true;
+  $("q").setAttribute("aria-expanded", "false");
+  $("q").removeAttribute("aria-activedescendant");
+}
+
+function pick(s) {
+  state.picked = s;
+  $("q").value = s.name;
+  closeList();
+  $("search-status").textContent = "";
+  renderPicked();
+  updateBuyButton();
+  $("amount").focus();
+}
+
+function renderPicked() {
+  const box = $("picked");
+  const b = cachedBundle();
+  if (!state.picked || !b) {
+    box.hidden = true;
+    return;
+  }
+  const s = stockOf(b.stocks, state.picked.code);
+  box.replaceChildren(
+    el("strong", {}, state.picked.name),
+    el("div", { class: "hint" }, `${state.picked.code} · ${state.picked.market}`),
+    s ? el("div", {}, `${dateText(b.stocks.date, today())} 종가 ${won(s.price)}`) : null,
+    s ? el("div", {}, `전일 대비 ${changeText(s.rate)}`) : null,
+  );
+  box.hidden = false;
+}
+
+function amountError() {
+  if (state.amount === null) return "";
+  if (state.amount < 1) return "1원 이상 입력해 주세요";
+  if (state.amount >= MAX_AMOUNT) return "1조원보다 적게 입력해 주세요";
+  return "";
+}
+
+function renderAmount(caretDigitsFromRight) {
+  const input = $("amount");
+  input.value = state.amount === null ? "" : comma(state.amount);
+  $("amount-korean").textContent = state.amount ? wonKorean(state.amount) : "";
+  $("amount-error").textContent = amountError();
+  if (caretDigitsFromRight !== undefined && document.activeElement === input) {
+    let pos = input.value.length;
+    let digits = 0;
+    while (pos > 0 && digits < caretDigitsFromRight) {
+      pos--;
+      if (/\d/.test(input.value[pos])) digits++;
+    }
+    input.setSelectionRange(pos, pos);
+  }
+  updateBuyButton();
+}
+
+let amountFlash = 0;
+function onAmountInput(e) {
+  const input = e.target;
+  const raw = input.value
+    .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(/[,\s원]/g, "");
+  const caret = input.selectionStart ?? input.value.length;
+  const right = input.value.slice(caret).replace(/[^0-9０-９]/g, "").length;
+  if (/[^0-9]/.test(raw)) {
+    renderAmount(right);
+    $("amount-error").textContent = "숫자만 입력해 주세요";
+    clearTimeout(amountFlash);
+    amountFlash = setTimeout(() => {
+      $("amount-error").textContent = amountError();
+    }, 2000);
+    return;
+  }
+  const digits = raw.replace(/^0+(?=\d)/, "");
+  state.amount = digits === "" ? null : Number(digits);
+  renderAmount(right);
+}
+
+function renderReasons() {
+  const box = $("reason-chips");
+  box.replaceChildren(
+    ...REASONS.slice(1).map((text, i) =>
+      el(
+        "button",
+        {
+          type: "button",
+          class: "chip",
+          "aria-pressed": String(state.reason === i + 1),
+          onclick: () => {
+            state.reason = state.reason === i + 1 ? 0 : i + 1;
+            renderReasons();
+          },
+        },
+        text,
+      ),
+    ),
+  );
+}
+
+let guideTimer = 0;
+function renderGuide() {
+  const g = buyGuide(Date.now(), loadedHolidays);
+  state.shownE = g.e;
+  $("guide").textContent = g.text;
+  clearTimeout(guideTimer);
+  guideTimer = setTimeout(renderGuide, Math.min(60000, msUntilNextBoundary(Date.now()) + 50));
+}
+
+function buyBlocker() {
+  if (!state.picked) return "종목을 골라 주세요";
+  if (state.amount === null) return "금액을 입력해 주세요";
+  return amountError();
+}
+
+function updateBuyButton() {
+  const why = buyBlocker();
+  $("buy-btn").setAttribute("aria-disabled", String(Boolean(why)));
+  $("buy-why").textContent = why;
+}
+
+function onBuy() {
+  if (buyBlocker()) return;
+  const g = buyGuide(Date.now(), loadedHolidays);
+  const link = {
+    code: state.picked.code,
+    date: g.base,
+    amount: state.amount,
+    reason: state.reason,
+  };
+  state.justBought = { path: linkPath(link), cutoffChanged: g.e !== state.shownE };
+  state.picked = null;
+  $("q").value = "";
+  renderPicked();
+  updateBuyButton();
+  history.pushState(null, "", linkPath(link));
+  route();
+}
+
+let loadedHolidays = null;
+
+async function initBuyData() {
+  $("stocks-retry").hidden = true;
+  try {
+    const b = await loadBundle();
+    state.searchIndex = buildIndex(b.stocks.items);
+    setFooterDate(b.stocks);
+    renderSearchResults($("q").value, false);
+  } catch {
+    $("search-status").textContent = "종목 목록을 불러오지 못했어요";
+    $("stocks-retry").hidden = false;
+  }
+}
+
+function setupBuy() {
+  const q = $("q");
+  q.addEventListener("input", (e) => {
+    state.picked = null;
+    renderPicked();
+    updateBuyButton();
+    renderSearchResults(q.value, e.isComposing);
+  });
+  q.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActive(state.active + 1);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActive(state.active - 1);
+    } else if (e.key === "Enter" && state.active >= 0) {
+      e.preventDefault();
+      pick(state.lastResults[state.active]);
+    } else if (e.key === "Escape") {
+      closeList();
+    }
+  });
+  $("stocks-retry").addEventListener("click", initBuyData);
+  $("amount").addEventListener("input", onAmountInput);
+  for (const chip of document.querySelectorAll("[data-add]")) {
+    chip.addEventListener("click", () => {
+      state.amount = (state.amount ?? 0) + Number(chip.dataset.add);
+      renderAmount();
+    });
+  }
+  $("buy-btn").addEventListener("click", onBuy);
+  renderReasons();
+  renderAmount();
+  renderGuide();
+}
+
+// ---------- 결과 화면 ----------
+
+function actions(...buttons) {
+  return el("div", { class: "actions" }, ...buttons);
+}
+
+function buyAgainButton(label = "나도 가짜로 사보기") {
+  return el("button", { type: "button", class: "secondary", onclick: goBuy }, label);
+}
+
+function messageScreen(title, detail, button) {
+  return [
+    el("h1", { tabindex: "-1" }, title),
+    detail ? el("p", {}, detail) : null,
+    actions(button),
+  ];
+}
+
+function shareButton(label, getShare) {
+  const status = el("p", { class: "hint", "aria-live": "polite" });
+  let busy = false;
+  const button = el(
+    "button",
+    {
+      type: "button",
+      class: "primary",
+      onclick: () => {
+        if (busy) return;
+        const { text, url } = getShare();
+        const fallback = () =>
+          navigator.clipboard
+            .writeText(`${text}\n${url}`)
+            .then(() => {
+              status.textContent = "링크를 복사했어요";
+            })
+            .catch(() => {
+              const box = el("input", {
+                type: "text",
+                readonly: "",
+                value: url,
+                "aria-label": "결과 링크",
+              });
+              status.replaceChildren("길게 눌러 복사해 주세요", box);
+              box.focus();
+              box.select();
+            })
+            .finally(() => {
+              busy = false;
+            });
+        busy = true;
+        if (navigator.share) {
+          navigator
+            .share({ title: SERVICE_NAME, text, url })
+            .then(() => {
+              busy = false;
+            })
+            .catch((err) => {
+              if (err?.name === "AbortError") busy = false;
+              else fallback();
+            });
+        } else {
+          fallback();
+        }
+      },
+    },
+    label,
+  );
+  return [button, status];
+}
+
+function receiptRows(link) {
+  return el(
+    "dl",
+    {},
+    el("dt", {}, "금액"),
+    el("dd", {}, `${won(link.amount)} (${wonKorean(link.amount)})`),
+    link.reason ? el("dt", {}, "사고 싶었던 이유") : null,
+    link.reason ? el("dd", {}, REASONS[link.reason]) : null,
+    el("dt", {}, "실제로 나간 돈"),
+    el("dd", {}, "0원"),
+  );
+}
+
+function stockTitle(link, named) {
+  return named ? `${named.name} (${link.code} · ${named.market})` : link.code;
+}
+
+function renderPending(link, named, fillDate, holidays, just) {
+  const t = today();
+  const { fillLine, whenLine } = receiptLines(link, fillDate, holidays, t, just?.cutoffChanged);
+  const [share, shareStatus] = shareButton("링크 공유하기", () => ({
+    text: `${named?.name ?? link.code} 가짜로 샀어요. 참길 잘했을까요?`,
+    url: linkUrl(link),
+  }));
+  return [
+    el("h1", { tabindex: "-1" }, "가짜 매수 영수증"),
+    el(
+      "div",
+      { class: "receipt" },
+      el("span", { class: `stamp${just ? " just" : ""}` }, "가짜 매수 완료"),
+      el("p", { class: "stock" }, stockTitle(link, named)),
+      receiptRows(link),
+      el("p", {}, fillLine),
+      el("p", {}, whenLine),
+    ),
+    just
+      ? el(
+          "p",
+          { class: "hint" },
+          "이 링크가 영수증이에요. 어디에도 저장되지 않으니 링크를 보관하거나 공유해 두세요.",
+        )
+      : null,
+    actions(share, buyAgainButton(just ? "다른 종목도 사보기" : "나도 가짜로 사보기")),
+    shareStatus,
+  ];
+}
+
+function renderFilled(link, r, holidays, just) {
+  const t = today();
+  const name = r.named?.name ?? link.code;
+  const [share, shareStatus] = shareButton("링크 공유하기", () => ({
+    text: `${name} 가짜로 샀어요. 참길 잘했을까요?`,
+    url: linkUrl(link),
+  }));
+  return [
+    el("h1", { tabindex: "-1" }, "체결 완료"),
+    el(
+      "div",
+      { class: "receipt" },
+      el("span", { class: "stamp" }, "체결 완료"),
+      el(
+        "p",
+        {},
+        `${name}, ${dateText(r.fillDate, t)} 종가 ${won(r.fillPrice)}에 가짜로 체결됐어요.`,
+      ),
+      el("p", {}, filledLine(r.fillDate, holidays, t)),
+      receiptRows(link),
+    ),
+    actions(share, buyAgainButton(just ? "다른 종목도 사보기" : "나도 가짜로 사보기")),
+    shareStatus,
+  ];
+}
+
+function renderOutcome(link, r) {
+  const t = today();
+  const name = r.named?.name ?? link.code;
+  const verdict = VERDICT_TEXT[r.verdict];
+  const pct = pctText(r.pctHundredths);
+  const adjusted = r.factor !== 1;
+  const adjFillWon = Math.sign(r.adjustedFill) * Math.round(Math.abs(r.adjustedFill));
+  const [share, shareStatus] = shareButton("결과 공유하기", () => ({
+    text: `${name} 참았더니 ${pct}, ${verdict}`,
+    url: linkUrl(link, r.current.date),
+  }));
+  return [
+    el("h1", { tabindex: "-1", class: "verdict" }, el("span", { class: "stamp" }, verdict)),
+    el(
+      "p",
+      { class: "verdict-line" },
+      `${name}, 샀다면 ${dateText(r.current.date, t)} 종가 기준 ${pct}`,
+    ),
+    r.verdict === "good" ? el("p", {}, `피한 손실 ${won(Math.abs(r.diff))}`) : null,
+    r.verdict === "missed" ? el("p", {}, `놓친 수익 ${won(r.diff)}`) : null,
+    el(
+      "div",
+      { class: "receipt" },
+      el(
+        "dl",
+        {},
+        el("dt", {}, "체결가"),
+        el(
+          "dd",
+          {},
+          adjusted
+            ? `${won(r.fillPrice)} → 맞춘 체결가 ${won(adjFillWon)}`
+            : `${won(r.fillPrice)} (${dateText(r.fillDate, t)} 종가)`,
+        ),
+        el("dt", {}, "최근 종가"),
+        el("dd", {}, `${won(r.current.price)} (${dateText(r.current.date, t)})`),
+        el("dt", {}, "금액"),
+        el("dd", {}, `${won(link.amount)}${link.reason ? ` · ${REASONS[link.reason]}` : ""}`),
+      ),
+      adjusted
+        ? el(
+            "p",
+            { class: "hint" },
+            `그사이 주식 분할 등이 있어 체결가를 ${won(adjFillWon)}으로 맞춰 계산했어요`,
+          )
+        : null,
+      r.current.inactive
+        ? el(
+            "p",
+            { class: "hint" },
+            `${dateText(r.current.date, t)} 이후 거래 정보가 없어요(거래정지·상장폐지 등). 그날 종가로 계산했어요`,
+          )
+        : null,
+      el("p", {}, elapsedText(link.date, t)),
+    ),
+    actions(share, buyAgainButton()),
+    shareStatus,
+  ];
+}
+
+function renderLoading(link) {
+  return [
+    el("h1", { tabindex: "-1" }, "불러오는 중이에요"),
+    el("div", { class: "receipt" }, el("p", {}, link.code), receiptRows(link)),
+  ];
+}
+
+let resultToken = 0;
+
+async function showResult(link) {
+  const token = ++resultToken;
+  const box = $("result");
+  const just =
+    state.justBought && state.justBought.path === linkPath(link) ? state.justBought : null;
+  const draw = (nodes, title) => {
+    if (token !== resultToken) return;
+    box.replaceChildren(...nodes.filter(Boolean));
+    showScreen("result", title);
+  };
+  const t = today();
+  const titleFor = (named) => `${named?.name ?? link.code} 가짜 매수 · ${SERVICE_NAME}`;
+
+  if (link.date > addDays(t, 1)) {
+    draw(messageScreen("아직 오지 않은 날짜의 링크예요", null, buyAgainButton()), SERVICE_NAME);
+    return;
+  }
+  draw(renderLoading(link), titleFor(null));
+
+  const holidaysP = loadHolidays();
+  if (isCertainlyPending(link, t)) {
+    let named = null;
+    try {
+      const b = await loadBundle();
+      named = nameOf(link.code, b.stocks, b.inactive);
+      setFooterDate(b.stocks);
+    } catch {
+      // 종목명 없이 코드로 그린다
+    }
+    draw(renderPending(link, named, null, await holidaysP, just), titleFor(named));
+    return;
+  }
+
+  const g = nextExpectedTradingDay(link.date, null);
+  const prefetch = g < t ? loadClose(g).catch(() => null) : null;
+  let b;
+  try {
+    b = await loadBundle();
+  } catch {
+    draw(retryScreen(link), SERVICE_NAME);
+    return;
+  }
+  setFooterDate(b.stocks);
+  const holidays = await holidaysP;
+  const ctx = { today: t, ...b };
+  if (b.index.v === 1) {
+    const fillDate = fillDateOf(b.index, link.date);
+    if (fillDate && b.stocks.date >= fillDate) {
+      try {
+        ctx.close = (g === fillDate && (await prefetch)) || (await loadClose(fillDate));
+      } catch {
+        draw(retryScreen(link), SERVICE_NAME);
+        return;
+      }
+    }
+  }
+  const r = resolve(link, ctx);
+  const title = titleFor(r.named);
+  switch (r.state) {
+    case "future":
+      draw(messageScreen("아직 오지 않은 날짜의 링크예요", null, buyAgainButton()), SERVICE_NAME);
+      break;
+    case "version":
+      draw(
+        messageScreen(
+          "새 버전이 나왔어요. 다시 열어 주세요",
+          null,
+          el(
+            "button",
+            { type: "button", class: "primary", onclick: () => location.reload() },
+            "다시 열기",
+          ),
+        ),
+        SERVICE_NAME,
+      );
+      break;
+    case "nodata":
+      draw(messageScreen("이 날짜의 시세 자료가 없어요", null, buyAgainButton()), title);
+      break;
+    case "pending":
+      draw(renderPending(link, r.named, r.fillDate, holidays, just), title);
+      break;
+    case "nofill":
+      draw(messageScreen("이 종목의 체결 가격을 찾을 수 없어요", null, buyAgainButton()), title);
+      break;
+    case "nostock":
+      draw(messageScreen("종목 정보를 찾을 수 없어요", null, buyAgainButton()), title);
+      break;
+    case "filled":
+      draw(renderFilled(link, r, holidays, just), title);
+      break;
+    default:
+      draw(renderOutcome(link, r), title);
+  }
+}
+
+function retryScreen(link) {
+  return messageScreen(
+    "불러오지 못했어요",
+    null,
+    el(
+      "button",
+      {
+        type: "button",
+        class: "primary",
+        onclick: async () => {
+          try {
+            await loadBundle(true);
+          } catch {
+            // showResult가 다시 실패 화면을 그린다
+          }
+          showResult(link);
+        },
+      },
+      "다시 시도",
+    ),
+  );
+}
+
+// ---------- 화면 고르기 ----------
+
+function route() {
+  const where = parseLocation(location.pathname, location.hash);
+  if (where.kind === "result") {
+    showResult(where.link);
+  } else if (where.kind === "invalid") {
+    $("result").replaceChildren(
+      ...messageScreen(
+        "링크가 올바르지 않아요",
+        "주소가 잘렸거나 바뀐 것 같아요",
+        buyAgainButton("가짜로 사러 가기"),
+      ),
+    );
+    showScreen("result", SERVICE_NAME);
+  } else {
+    showScreen("buy", SERVICE_NAME);
+    renderGuide();
+  }
+}
+
+async function start() {
+  setupBuy();
+  window.addEventListener("popstate", route);
+  window.addEventListener("hashchange", route);
+  document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState !== "visible") return;
+    renderGuide();
+    if (await refreshIfStale()) {
+      state.searchIndex = buildIndex(cachedBundle().stocks.items);
+      loadedHolidays = await loadHolidays();
+      route();
+    }
+  });
+  route();
+  loadHolidays().then((h) => {
+    loadedHolidays = h;
+    renderGuide();
+  });
+  initBuyData();
+}
+
+start();
