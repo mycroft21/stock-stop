@@ -59,10 +59,13 @@
    - 포트를 열지 않고 `edge` 네트워크(`external: true`)에만 붙는다.
 5. **cron**(갱신): `*/5 * * * * flock -n /tmp/stock-stop-update.lock /opt/stock-stop/deploy/update.sh >> ~/stock-stop-update.log 2>&1`.
 6. **수집 실행 토큰**([ADR 0005](adr/0005-collect-trigger-from-server.md)): GitHub에서 fine-grained 토큰을 만든다(Repository access `stock-stop` 하나,
-   Permissions: Actions read and write, 만료 1년). `~/.config/stock-stop/github-token`에 넣고 `chmod 600`. 만료 2주 전 캘린더 알림을 둔다.
-7. **cron**(수집 실행, 서버 시간대가 UTC일 때): `15,45 4,5 * * 1-5` 와 `15 10 * * 1-5` 에
-   `/opt/stock-stop/deploy/trigger-collect.sh >> ~/stock-stop-trigger.log 2>&1`. 시각표는 [operations.md](spec/operations.md#수집-시각).
-8. **GitHub 알림**: Settings → Notifications → Actions에서 실패 메일을 켠다([operations.md](spec/operations.md#알림)).
+   Permissions: Actions read and write, 만료 1년). `~/.config/stock-stop/github-auth`에 `Authorization: Bearer <토큰>` 한 줄로 넣고 `chmod 600`.
+   만료 2주 전 캘린더 알림을 둔다.
+7. **cron**(수집 실행): 먼저 `timedatectl`로 서버 시간대를 본다. 시각표는 [operations.md](spec/operations.md#수집-시각).
+   - UTC이면 `15,45 4,5 * * 1-5` 와 `15 10 * * 1-5`
+   - Asia/Seoul이면 `15,45 13,14 * * 1-5` 와 `15 19 * * 1-5`
+   - 명령: `/opt/stock-stop/deploy/trigger-collect.sh >> ~/stock-stop-trigger.log 2>&1`
+8. **GitHub 알림**: Settings → Notifications → System → Actions에서 실패한 워크플로만 메일로 받게 한다([operations.md](spec/operations.md#알림)).
 
 ## `deploy/update.sh`
 
@@ -72,12 +75,15 @@
    - 그렇지 않고 `server/`나 `site/assets/js/lib/`가 바뀌었으면 `docker compose -f deploy/compose.yml restart stock-stop`.
    - data와 그 밖의 `site/` 파일은 서버가 요청마다 디스크에서 읽으므로 아무것도 하지 않는다.
 3. 위 명령이 성공했을 때만 HEAD를 그 파일에 쓴다. 실패하면 다음 회차가 다시 시도한다.
-4. 실패하면 0이 아닌 코드로 끝나고 로그에 남는다. `scripts/check.sh`의 ShellCheck가 `deploy/*.sh`도 검사한다.
+4. 실패하면 0이 아닌 코드로 끝나고 로그에 남는다. `deploy/`를 만드는 PR에서 `scripts/check.sh`의 ShellCheck 대상에 `deploy/*.sh`를 더한다.
 
 ## `deploy/trigger-collect.sh`
 
-`~/.config/stock-stop/github-token`을 읽어 `POST https://api.github.com/repos/mycroft21/stock-stop/actions/workflows/update-prices.yml/dispatches`
-(`{"ref":"main"}`)를 보낸다. 토큰을 출력하지 않는다. 응답이 204가 아니면 상태 코드만 남기고 0이 아닌 코드로 끝난다.
+`POST https://api.github.com/repos/mycroft21/stock-stop/actions/workflows/update-prices.yml/dispatches`를 보낸다.
+- 본문 `{"ref":"main","inputs":{"days":"10","source":"server"}}`. 헤더 `-H @~/.config/stock-stop/github-auth`, `Accept: application/vnd.github+json`,
+  `X-GitHub-Api-Version: 2022-11-28`. 토큰을 명령 인자·출력에 넣지 않는다.
+- `--max-time 30`. 네트워크 오류와 5xx는 10초 간격으로 2번 더 시도한다.
+- 2xx면 성공. 아니면 시각과 상태 코드만 로그에 남기고 0이 아닌 코드로 끝난다(알림은 없다. 늦어지면 신선도 확인이 알린다).
 
 ## 배포 후 확인
 
