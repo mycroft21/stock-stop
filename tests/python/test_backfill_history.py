@@ -111,6 +111,19 @@ class BackfillTest(unittest.TestCase):
         self.assertEqual(split, adj)
         self.assert_live_untouched()
 
+    def test_split_files_written_even_when_stopped(self):
+        self.market.splits = {"20260715": {"000003": 200}}
+        self.run_once()
+        split_dir = self.live / "history" / "adjust"
+        for p in split_dir.iterdir():
+            p.unlink()
+        h = self.history()
+        h.stop("no_data")
+        h.save_index()
+        self.run_once()
+        split = json.loads((split_dir / "0.json").read_text())
+        self.assertEqual(split, self.history().adjust)
+
     def test_code_missing_previous_day_uses_last_seen_close(self):
         self.market.absent = {"20260714": {"000003"}}
         self.market.splits = {"20260715": {"000003": 200}}
