@@ -29,20 +29,21 @@
 <link rel="preload" as="fetch" crossorigin href="/data/holidays.json">
 <link rel="modulepreload" href="/assets/js/lib/link.js">
 <link rel="modulepreload" href="/assets/js/lib/resolve.js">
+<link rel="modulepreload" href="/assets/js/reveal.js">
 <script type="module" src="/assets/js/app.js"></script>
 </head>
 <body>
 <main id="app">
   <section id="buy" class="screen buy" hidden>
     <header class="brand">
-      <h1 tabindex="-1" class="service-name">가짜 매수</h1>
-      <p class="intro">사고 싶었던 주식을 가짜로 사 두고, 나중에 참길 잘했는지 확인해요.</p>
+      <p class="service-name">가짜 매수<i>.</i></p>
+      <h1 tabindex="-1" class="sentence">오늘 <span id="slot-stock" class="slot empty">어떤 주식</span><span id="slot-josa">을</span><br><span id="slot-amount" class="slot empty">얼마</span>어치<br>샀다 치자.</h1>
     </header>
 
     <div class="field search">
       <label for="q">종목</label>
       <input id="q" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false"
-             aria-controls="results" autocomplete="off" placeholder="이름이나 코드">
+             aria-controls="results" autocomplete="off" placeholder="어떤 주식? 이름이나 코드">
       <div id="results" role="listbox" aria-label="검색 결과" hidden></div>
       <p id="search-status" class="hint" aria-live="polite">종목 이름이나 코드를 입력해 주세요</p>
       <button id="stocks-retry" type="button" class="secondary" hidden>다시 시도</button>
@@ -71,12 +72,13 @@
 
     <div class="buy-action">
       <p id="guide" class="guide" aria-live="polite"></p>
-      <button id="buy-btn" type="button" class="primary" aria-disabled="true" aria-describedby="buy-why">가짜로 사기</button>
+      <button id="buy-btn" type="button" class="primary" aria-disabled="true" aria-describedby="buy-why">샀다 치기</button>
+      <p class="zero">실제로 나간 돈 0원</p>
       <p id="buy-why" class="hint"></p>
     </div>
 
     <section class="whatif-box" aria-labelledby="whatif-title">
-      <h2 id="whatif-title">그때 샀다면?</h2>
+      <h2 id="whatif-title">아니면 그때 샀다면?</h2>
       <fieldset class="chips">
         <legend class="sr-only">몇 년 전에 샀다면</legend>
         <button type="button" class="chip" data-years="1" aria-describedby="whatif-why">1년 전</button>

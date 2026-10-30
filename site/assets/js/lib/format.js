@@ -61,3 +61,13 @@ export function elapsedText(baseYmd, todayYmd) {
   const n = daysBetween(baseYmd, todayYmd);
   return n <= 0 ? "오늘 참음" : `${n}일 전에 참음`;
 }
+
+const BATCHIM_TAIL = /[013678LMN]$/i;
+
+/** 받침에 맞춰 조사를 붙인다: ("삼성전자", "을", "를") → "삼성전자를". 한글이 아니면 숫자·영문 끝소리로 정한다 */
+export function withJosa(word, withBatchim, without) {
+  const c = word.charCodeAt(word.length - 1);
+  const hangul = c >= 0xac00 && c <= 0xd7a3;
+  const batchim = hangul ? (c - 0xac00) % 28 !== 0 : BATCHIM_TAIL.test(word);
+  return `${word}${batchim ? withBatchim : without}`;
+}
