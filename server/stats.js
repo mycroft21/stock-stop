@@ -56,6 +56,15 @@ export function createStats({
   let dirty = false;
   let timer = null;
   let chain = Promise.resolve();
+  let lastErrCode;
+
+  // 같은 오류 코드는 한 번만 알린다(60초마다 쌓이면 분 단위 활동 기록이 된다). 쓰기에 성공하면 다시 처음부터
+  function report(err) {
+    const code = err?.code ?? err?.name ?? "error";
+    if (code === lastErrCode) return;
+    lastErrCode = code;
+    onError(err);
+  }
 
   const fileOf = (d) => join(dir, `${d}.json`);
 
@@ -64,7 +73,7 @@ export function createStats({
     try {
       return parseCounts(io.readSync(fileOf(d)));
     } catch (err) {
-      if (err?.code !== "ENOENT") onError(err);
+      if (err?.code !== "ENOENT") report(err);
       return emptyCounts();
     }
   }
@@ -72,7 +81,12 @@ export function createStats({
   function writeOut(d, snap) {
     if (!dir) return chain;
     const data = serialize(snap);
-    chain = chain.then(() => io.write(fileOf(d), data)).catch(onError);
+    chain = chain
+      .then(() => io.write(fileOf(d), data))
+      .then(() => {
+        lastErrCode = undefined;
+      })
+      .catch(report);
     return chain;
   }
 

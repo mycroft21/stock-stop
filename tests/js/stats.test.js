@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { classify, createStats, serialize } from "../../server/stats.js";
 
 // 2026-10-31 12:00 KST = 03:00 UTC
@@ -23,7 +23,7 @@ function fakeIo(files = {}) {
   };
 }
 
-test("종류 분류: home·r·w·m만 세고 나머지는 세지 않는다", () => {
+test("종류 분류: 경로 접두사만으로 정한다(home·r·w·m, 그 밖은 세지 않는다)", () => {
   assert.equal(classify("/"), "home");
   assert.equal(classify("/index.html"), "home");
   assert.equal(classify("/r/005930.20261031.100000.1.1"), "r");
@@ -77,7 +77,7 @@ test("깨진 기존 파일은 0에서 시작하고 오류를 알린다", () => {
   assert.equal(errs.length, 1);
 });
 
-test("쓰기 실패는 삼키고 계속 센다", async () => {
+test("쓰기 실패는 삼키고 계속 세고, 같은 오류 코드는 한 번만 알린다", async () => {
   const errs = [];
   const io = fakeIo();
   io.write = async () => {
@@ -87,8 +87,15 @@ test("쓰기 실패는 삼키고 계속 센다", async () => {
   s.hit("home");
   await s.flush();
   s.hit("home");
+  await s.flush();
   assert.deepEqual(errs, ["EACCES"]);
-  assert.equal(s.counts().home, 2);
+  io.write = async () => {
+    throw Object.assign(new Error("x"), { code: "ENOSPC" });
+  };
+  s.hit("home");
+  await s.flush();
+  assert.deepEqual(errs, ["EACCES", "ENOSPC"]);
+  assert.equal(s.counts().home, 3);
 });
 
 test("dir이 없으면 아무것도 쓰지 않는다", async () => {
@@ -113,7 +120,7 @@ test("실제 파일: 임시 파일 없이 결정적 내용으로 남고 다시 �
   assert.equal(await readFile(join(dir, "20261031.json"), "utf8"), '{"home":2,"m":0,"r":0,"w":1}');
 });
 
-test("서버 연결: GET만 세고 정적 파일·data·404·HEAD는 세지 않는다", async () => {
+test("서버 연결: GET의 경로 접두사로 세고(응답 결과와 무관, /m/은 404여도 센다) 정적·data·HEAD·405는 세지 않는다", async () => {
   const { createServer } = await import("node:http");
   const { createApp } = await import("../../server/server.js");
   const stats = createStats({ now: () => T0 });
@@ -124,9 +131,28 @@ test("서버 연결: GET만 세고 정적 파일·data·404·HEAD는 세지 않�
     for (const p of ["/", "/index.html", "/r/abc", "/r/abc?d=20261031", "/w/x", "/m/y"])
       await fetch(base + p);
     await fetch(`${base}/r/abc`, { method: "HEAD" });
+    await fetch(`${base}/r/abc`, { method: "POST" });
     for (const p of ["/assets/js/app.js", "/data/index.json", "/nope"]) await fetch(base + p);
     assert.deepEqual(stats.counts(), { day: "20261031", home: 2, m: 1, r: 2, w: 1 });
   } finally {
     server.close();
+  }
+});
+
+test("60초 타이머: 개수가 바뀐 뒤 60초가 지나면 한 번 쓴다", async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const io = fakeIo();
+    const s = createStats({ dir: "/s", now: () => T0, io });
+    s.hit("home");
+    s.hit("r");
+    mock.timers.tick(59_999);
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(io.files, {});
+    mock.timers.tick(1);
+    await new Promise((r) => setImmediate(r));
+    assert.equal(io.files["/s/20261031.json"], '{"home":1,"m":0,"r":1,"w":0}');
+  } finally {
+    mock.timers.reset();
   }
 });
