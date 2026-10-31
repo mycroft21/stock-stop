@@ -1,0 +1,38 @@
+name: e2e
+
+# 브라우저 E2E와 N1(3G급) 실측. 느려서 scripts/check.sh에는 넣지 않고 PR에서만 돈다(비공개 레포 Actions 분 예산).
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: npm ci --no-audit --no-fund --loglevel=error
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: 실패 시 스크린샷·측정값 올리기
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts
+          path: tests/e2e/.artifacts/
+          if-no-files-found: ignore
+          retention-days: 7
