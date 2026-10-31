@@ -7,6 +7,7 @@ import {
   loadClosePath,
   loadHistoryFile,
   loadHolidays,
+  loadMonthly,
   loadStocks,
   refreshIfStale,
   within,
@@ -27,13 +28,16 @@ import { addDays, kstToday, msUntilNextBoundary, weekday } from "./lib/kst.js";
 import {
   linkPath,
   linkUrl,
+  monthlyPath,
+  monthlyUrl,
   parseLocation,
   REASONS,
   SERVICE_NAME,
   whatIfPath,
   whatIfUrl,
 } from "./lib/link.js";
-import { whatIfTitle } from "./lib/preview.js";
+import { monthlyNeedsHistory, monthsAgo, resolveMonthly } from "./lib/monthly.js";
+import { monthlyTitle, monthText, whatIfTitle } from "./lib/preview.js";
 import { fillDateOf, isCertainlyPending, nameOf, resolve, stockOf } from "./lib/resolve.js";
 import { pickRevealStyle, revealTier, TIER_LABEL } from "./lib/reveal.js";
 import { buildIndex, search } from "./lib/search.js";
@@ -327,6 +331,46 @@ function renderWhatIfBox() {
       `${dateText(range.start, t)}부터 ${dateText(range.end, t)}까지 고를 수 있어요.`;
   }
   $("whatif-why").textContent = blocker;
+  renderMonthlyBox(range, blocker, t);
+}
+
+// ---------- 매달 샀다면 칸 (docs/spec/monthly.md 사는 화면) ----------
+
+function monthToInput(month) {
+  return `${month.slice(0, 4)}-${month.slice(4, 6)}`;
+}
+
+function renderMonthlyBox(range, blocker, t) {
+  const first = range?.start?.slice(0, 6);
+  const last = range?.end?.slice(0, 6);
+  for (const btn of document.querySelectorAll("[data-from-years]")) {
+    const month = monthsAgo(t, Number(btn.dataset.fromYears));
+    const outOfRange = !first || month < first;
+    btn.setAttribute("aria-disabled", String(Boolean(blocker) || outOfRange));
+    btn.dataset.why =
+      blocker || (outOfRange ? `아직 ${btn.dataset.fromYears}년 전 자료가 없어요` : "");
+  }
+  const input = $("monthly-start");
+  if (first) {
+    input.min = monthToInput(first);
+    input.max = monthToInput(last);
+  }
+  $("monthly-why").textContent = blocker;
+}
+
+function goMonthly(month) {
+  const range = whatIfRange();
+  const first = range?.start?.slice(0, 6);
+  const last = range?.end?.slice(0, 6);
+  const why =
+    buyBlocker() || (!first || month < first || month > last ? "그 달은 고를 수 없어요" : "");
+  if (why) {
+    $("monthly-why").textContent = why;
+    return;
+  }
+  const link = { code: state.picked.code, month, amount: state.amount };
+  history.pushState(null, "", monthlyPath(link));
+  route();
 }
 
 function goWhatIf(date) {
@@ -440,6 +484,23 @@ function setupBuy() {
       return;
     }
     goWhatIf(v);
+  });
+  for (const btn of document.querySelectorAll("[data-from-years]")) {
+    btn.addEventListener("click", () => {
+      if (btn.getAttribute("aria-disabled") === "true") {
+        $("monthly-why").textContent = btn.dataset.why;
+        return;
+      }
+      goMonthly(monthsAgo(today(), Number(btn.dataset.fromYears)));
+    });
+  }
+  $("monthly-go").addEventListener("click", () => {
+    const v = $("monthly-start").value.replace("-", "");
+    if (!/^\d{6}$/.test(v)) {
+      $("monthly-why").textContent = buyBlocker() || "시작 달을 골라 주세요(예: 2021-03)";
+      return;
+    }
+    goMonthly(v);
   });
   renderReasons();
   renderAmount();
@@ -1055,6 +1116,190 @@ async function showWhatIf(link, noCache = false) {
   }
 }
 
+// ---------- 매달 샀다면 결과 (docs/spec/monthly.md) ----------
+
+/** "2025년 10월" (연도를 늘 붙인다) */
+function fullMonth(ymd) {
+  return `${Number(ymd.slice(0, 4))}년 ${Number(ymd.slice(4, 6))}월`;
+}
+
+function monthlyButtons(link, named, share) {
+  return actions(
+    share,
+    el(
+      "button",
+      { type: "button", class: "secondary", onclick: () => prefillBuy(link, named) },
+      "다른 기간으로 보기",
+    ),
+    buyAgainButton("가짜로 사보기"),
+  );
+}
+
+function renderMonthlyResult(link, r) {
+  const t = today();
+  const name = r.named?.name ?? link.code;
+  const pct = pctText(r.pctHundredths);
+  const verdict = WHATIF_VERDICT[r.verdict];
+  const [share, shareStatus] = shareButton("결과 공유하기", () => ({
+    text: monthlyTitle(link, r, t),
+    url: monthlyUrl(link, r.current.date),
+  }));
+  const card = resultCard({
+    kind: "monthly",
+    verdict: r.verdict,
+    stamp: verdict,
+    pctHundredths: r.pctHundredths,
+    money: `넣은 돈 ${won(r.invested)} → 지금 ${won(r.value)}`,
+    basis: `${dateText(r.current.date, t)} 종가 기준`,
+  });
+  const heading = el(
+    "h1",
+    { tabindex: "-1", class: "result-q" },
+    `${monthText(link.month, t)}부터 매달 ${withJosa(name, "을", "를")} ${wonKorean(link.amount)}어치 샀다면?`,
+  );
+  return [
+    heading,
+    ...withReveal(
+      "monthly",
+      r.verdict,
+      card,
+      `${verdict}, ${pct}`,
+      [
+        el(
+          "div",
+          { class: "receipt" },
+          el(
+            "dl",
+            {},
+            el("dt", {}, "산 횟수"),
+            el("dd", {}, `${r.count}번 (매달 첫 거래일)`),
+            el("dt", {}, "산 기간"),
+            el("dd", {}, `${fullMonth(r.first)} ~ ${fullMonth(r.last)}`),
+            el("dt", {}, "매달"),
+            el("dd", {}, won(link.amount)),
+            el("dt", {}, r.diff >= 0 ? "벌었을 돈" : "날렸을 돈"),
+            el("dd", {}, won(Math.abs(r.diff))),
+            el("dt", {}, "최근 종가"),
+            el("dd", {}, `${won(r.current.price)} (${dateText(r.current.date, t)})`),
+          ),
+          r.skipped
+            ? el("p", { class: "hint" }, `시세가 없던 ${r.skipped}개월은 건너뛰었어요`)
+            : null,
+          r.adjusted ? el("p", { class: "hint" }, "그사이 분할·감자 등을 반영했어요") : null,
+          r.current.inactive
+            ? el(
+                "p",
+                { class: "hint" },
+                `${dateText(r.current.date, t)} 이후 거래가 없어 그날 종가로 계산했어요`,
+              )
+            : null,
+          el("p", { class: "hint" }, "소수점 단위로 샀다고 치고, 배당은 빼고 계산했어요."),
+        ),
+        monthlyButtons(link, r.named, share),
+        shareStatus,
+      ],
+      { from: r.first, to: r.current.date },
+    ),
+  ];
+}
+
+async function showMonthly(link, noCache = false) {
+  const token = ++resultToken;
+  const box = $("result");
+  const draw = (nodes, title) => {
+    if (token !== resultToken) return;
+    box.replaceChildren(...nodes.filter(Boolean));
+    $("result-status").textContent = box.querySelector("h1")?.textContent ?? "";
+    showScreen("result", title, !firstDraw);
+    firstDraw = false;
+  };
+  const t = today();
+  const message = (title, named, detail) => [
+    el("h1", { tabindex: "-1" }, title),
+    detail ? el("p", {}, detail) : null,
+    monthlyButtons(link, named, null),
+  ];
+  const retry = () =>
+    messageScreen(
+      "불러오지 못했어요",
+      null,
+      el(
+        "button",
+        { type: "button", class: "primary", onclick: () => showMonthly(link, true) },
+        "다시 시도",
+      ),
+    );
+  draw([el("h1", { tabindex: "-1" }, "불러오는 중이에요")], SERVICE_NAME);
+  let live;
+  let historyData = null;
+  let monthly = null;
+  try {
+    const monthlyP = loadMonthly(link.code, noCache);
+    live = await loadBundle(noCache);
+    setFooterDate(live.stocks);
+    if (live.index.v === 1 && monthlyNeedsHistory(link, live.index)) {
+      const hIndex = await loadHistoryFile("index.json");
+      if (hIndex) {
+        const part = await loadHistoryFile(`adjust/${link.code[0]}.json`);
+        historyData = { index: hIndex, adjust: part ?? {} };
+      }
+    }
+    monthly = await monthlyP;
+  } catch {
+    draw(retry(), SERVICE_NAME);
+    return;
+  }
+  const r = resolveMonthly(link, { today: t, live, history: historyData, monthly });
+  const name = r.named?.name ?? link.code;
+  const title = `${name} 매달 샀다면 · ${SERVICE_NAME}`;
+  switch (r.state) {
+    case "future":
+      draw(message("아직 오지 않은 달이에요", r.named), title);
+      break;
+    case "version":
+      draw(
+        messageScreen(
+          "새 버전이 나왔어요. 다시 열어 주세요",
+          null,
+          el(
+            "button",
+            { type: "button", class: "primary", onclick: () => location.reload() },
+            "다시 열기",
+          ),
+        ),
+        SERVICE_NAME,
+      );
+      break;
+    case "before":
+      draw(
+        message(
+          r.reason === "no_data" ? "그 달 시세 자료는 없어요" : "아직 그 달 자료를 모으는 중이에요",
+          r.named,
+          `${monthText(r.start.slice(0, 6), t)} 이후로 골라 보세요.`,
+        ),
+        title,
+      );
+      break;
+    case "notyet":
+      draw(message("아직 계산할 시세가 없어요", r.named, "조금 뒤에 다시 열어 주세요."), title);
+      break;
+    case "noprice":
+      draw(
+        message("그 기간에는 이 종목 시세가 없어요", r.named, "상장 뒤의 달로 골라 보세요."),
+        title,
+      );
+      break;
+    case "nostock":
+      draw(message("종목 정보를 찾을 수 없어요", r.named), title);
+      break;
+    case "sameday":
+      draw(message("아직 한 번밖에 안 샀어요", r.named, "더 앞의 달로 골라 보세요."), title);
+      break;
+    default:
+      draw(renderMonthlyResult(link, r), title);
+  }
+}
+
 // ---------- 화면 고르기 ----------
 
 function route() {
@@ -1065,6 +1310,10 @@ function route() {
   }
   if (where.kind === "whatif") {
     showWhatIf(where.link);
+    return;
+  }
+  if (where.kind === "monthly") {
+    showMonthly(where.link);
     return;
   }
   resultToken++; // 아직 끝나지 않은 결과 화면이 나중에 덮어쓰지 않게

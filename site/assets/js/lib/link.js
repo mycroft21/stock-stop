@@ -44,11 +44,34 @@ export function whatIfUrl(link, d) {
   return ORIGIN + whatIfPath(link, d);
 }
 
+const MONTHLY_RE = /^([0-9A-Z]{6})\.(\d{4})(\d{2})\.([1-9][0-9]{0,11})\.(1)$/;
+
+/** 매달 샀다면 본문 "<코드>.<시작 달 YYYYMM>.<월 금액>.<v>" → 링크 또는 null (docs/spec/monthly.md) */
+export function parseMonthlyBody(body) {
+  const m = MONTHLY_RE.exec(body);
+  if (!m) return null;
+  const [, code, y, mm, amount] = m;
+  if (y < "1990" || y > "2099" || mm < "01" || mm > "12") return null;
+  return { code, month: `${y}${mm}`, amount: Number(amount) };
+}
+
+export function monthlyPath(link, d) {
+  return `/m/${link.code}.${link.month}.${link.amount}.1${d ? `?d=${d}` : ""}`;
+}
+
+export function monthlyUrl(link, d) {
+  return ORIGIN + monthlyPath(link, d);
+}
+
 /**
- * 주소 → { kind: "buy" } | { kind: "result", link } | { kind: "whatif", link } | { kind: "invalid" }
+ * 주소 → { kind: "buy" } | { kind: "result" | "whatif" | "monthly", link } | { kind: "invalid" }
  * pathname은 디코딩하지 않은 값, 쿼리는 넘기지 않는다. 경로 형식이 해시보다 우선이다.
  */
 export function parseLocation(pathname, hash) {
+  if (pathname.startsWith("/m/")) {
+    const link = parseMonthlyBody(pathname.slice(3));
+    return link ? { kind: "monthly", link } : { kind: "invalid" };
+  }
   if (pathname.startsWith("/w/")) {
     const link = parseWhatIfBody(pathname.slice(3));
     return link ? { kind: "whatif", link } : { kind: "invalid" };

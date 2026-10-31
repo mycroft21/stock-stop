@@ -29,6 +29,14 @@ before(async () => {
   await w("history/close/20260930.json", { "005930": 40000 });
   // 경계 날(20261001) 4:1 분할: 40000 → 10000
   await w("history/adjust/0.json", { "005930": [["20261001", 10000, 40000]] });
+  await mkdir(join(dir, "monthly"));
+  await w("monthly/005930.json", {
+    v: 1,
+    m: [
+      ["20260930", 40000],
+      ["20261001", 10000],
+    ],
+  });
   await symlink("/etc", join(dir, "escape"));
   server = createServer(createApp({ dataDir: dir }));
   await new Promise((r) => server.listen(0, r));
@@ -160,4 +168,22 @@ test("/w/*: 그때 샀다면 미리보기(정기·과거 시세, 경계 분할)"
   const early = await (await get("/w/005930.20260801.1000000.1")).text();
   assert.match(early, /<title>가짜 매수<\/title>/);
   assert.equal((await get("/w/bad")).status, 200);
+});
+
+test("/m/*: 매달 샀다면 미리보기(과거·정기 시세, 경계 분할)", async () => {
+  // 9월 30일 40000(분할 반영 10000)에 10주, 10월 1일 10000에 10주 → 20주 × 9000 = 180,000 / 200,000
+  const page = await (await get("/m/005930.202609.100000.1?d=20261002")).text();
+  assert.match(
+    page,
+    /<title>삼성&lt;전자&gt; [^<]*9월부터 매달 10만원 샀으면 −10\.00%… 거지 될 뻔<\/title>/,
+  );
+  assert.match(
+    page,
+    /og:url" content="https:\/\/stock-stop\.duckdns\.org\/m\/005930\.202609\.100000\.1\?d=20261002"/,
+  );
+  assert.match(page, /whatif-down\.png/);
+  assert.doesNotMatch(page, /beacon:start/);
+  const none = await (await get("/m/000660.202609.100000.1")).text();
+  assert.match(none, /<title>가짜 매수<\/title>/);
+  assert.equal((await get("/m/bad")).status, 200);
 });

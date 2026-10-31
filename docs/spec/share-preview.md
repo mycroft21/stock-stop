@@ -8,7 +8,7 @@
 
 | 위치 | 역할 |
 |---|---|
-| `server/server.js` | Node 22 표준 라이브러리만 쓰는 HTTP 서버. 파일 응답, `/r/*`·`/w/*` 미리보기, 캐시 헤더. 해석·계산·문구는 `lib/`을 부른다. |
+| `server/server.js` | Node 22 표준 라이브러리만 쓰는 HTTP 서버. 파일 응답, `/r/*`·`/w/*`·`/m/*` 미리보기, 캐시 헤더. 해석·계산·문구는 `lib/`을 부른다. |
 | `site/assets/js/lib/preview.js` | 링크와 data로 미리보기 태그 값을 고르는 순수 함수. Node로 테스트한다. |
 | `site/assets/og/img2/*.png` | 판정별 고정 이미지, 1200×630. |
 | `site/index.html` | 기본 미리보기 태그를 둔다. 서버는 이 태그의 값만 바꾼다. |
@@ -33,6 +33,7 @@
 | `/` | `site/index.html`(기본 태그), 200 |
 | `/r/` 로 시작하는 모든 경로(끝 `/`, 여러 구간 포함) | 미리보기 태그를 넣은 `index.html`, 200. 아래 [`/r/*` 처리](#r-처리) |
 | `/w/` 로 시작하는 모든 경로 | 같은 방식, 태그는 [what-if.md 공유와 미리보기](what-if.md#공유와-미리보기). 고른 날이 정기 첫 날보다 이르면 과거 시세 파일도 읽는다 |
+| `/m/` 로 시작하는 모든 경로 | 같은 방식, 태그는 [monthly.md 공유와 미리보기](monthly.md#공유와-미리보기). 월초 종가 파일을 읽는다 |
 | 아래 [정적 경로 규칙](#정적-경로-규칙)을 통과한 파일 | 그 파일, 200 |
 | 그 밖 | `site/404.html`, 404 |
 
@@ -58,7 +59,7 @@
 | `/data/close/*` | `public, max-age=3600` | ETag |
 | `/assets/og/*` | `public, max-age=31536000, immutable` | ETag |
 | `/`, 그 밖의 `/assets/*` | `no-cache`(빌드가 없어 파일명이 고정이다. 옛 모듈과 새 모듈이 섞이지 않게 매번 재검증) | ETag |
-| `/r/*`, `/w/*` | `no-cache` | 없음(태그가 data에 따라 달라진다) |
+| `/r/*`, `/w/*`, `/m/*` | `no-cache` | 없음(태그가 data에 따라 달라진다) |
 | 404, 405, 그 밖의 오류 | `no-store` | 없음(아직 없는 `close/` 파일의 404가 캐시되면 수집 뒤에도 불러오기 실패가 난다) |
 
 - ETag는 `"<크기>-<수정 시각 ms>"` 형식의 강한 검증자다. `Last-Modified`는 붙이지 않고 `If-Modified-Since`는 보지 않는다.
@@ -76,7 +77,7 @@
    종목명을 `stocks.json`·`inactive.json` 어디에서도 못 찾으면 종목 코드를 대신 쓴다.
 5. `index.html`의 `<!-- og:start -->`와 `<!-- og:end -->` 사이를 통째로 새로 만든 태그로 바꾼다. 값은 HTML 이스케이프한다.
    표식이 없으면 기본 `index.html`을 준다(테스트가 실제 `site/index.html`에 표식이 있는지 확인한다).
-6. `/r/*`·`/w/*` 응답에는 분석 비콘을 넣지 않는다. 비콘 스니펫은 `<!-- beacon:start -->`·`<!-- beacon:end -->` 사이에 두고 서버가 지운다([ADR 0004](../adr/0004-hosting-on-shared-server.md)).
+6. `/r/*`·`/w/*`·`/m/*` 응답에는 분석 비콘을 넣지 않는다. 비콘 스니펫은 `<!-- beacon:start -->`·`<!-- beacon:end -->` 사이에 두고 서버가 지운다([ADR 0004](../adr/0004-hosting-on-shared-server.md)).
 
 ### 미리보기 태그
 

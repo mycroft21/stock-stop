@@ -1,6 +1,6 @@
 // 공유 미리보기 태그 값 (docs/spec/share-preview.md 상태별 미리보기, 미리보기 태그). 서버가 쓴다.
 import { VERDICT_TEXT } from "./calc.js";
-import { dateText, pctText } from "./format.js";
+import { dateText, pctText, wonKorean } from "./format.js";
 import { isRealDate } from "./kst.js";
 import { ORIGIN, SERVICE_NAME } from "./link.js";
 import { aboutAgo } from "./whatif.js";
@@ -73,4 +73,32 @@ export function whatIfTitle(link, resolved, today) {
   if (resolved.verdict === "even") return `${name} ${when}에 샀어도 ${pct}… 그대로였을 뻔`;
   const tail = resolved.verdict === "missed" ? "부자 될 뻔" : "거지 될 뻔";
   return `${name} ${when}에 샀으면 ${pct}… ${tail}`;
+}
+
+/** 매달 샀다면 달 표시: "2020년 1월" (올해면 "3월") */
+export function monthText(month, today) {
+  const m = `${Number(month.slice(4, 6))}월`;
+  return month.slice(0, 4) === today.slice(0, 4) ? m : `${Number(month.slice(0, 4))}년 ${m}`;
+}
+
+/** 공유 문구와 미리보기 제목: "삼성전자 2020년 1월부터 매달 30만원 샀으면 +45.20%… 부자 될 뻔" */
+export function monthlyTitle(link, resolved, today) {
+  const name = resolved.named?.name ?? link.code;
+  const head = `${name} ${monthText(link.month, today)}부터 매달 ${wonKorean(link.amount)}`;
+  const pct = pctText(resolved.pctHundredths);
+  if (resolved.verdict === "even") return `${head} 샀어도 ${pct}… 그대로였을 뻔`;
+  const tail = resolved.verdict === "missed" ? "부자 될 뻔" : "거지 될 뻔";
+  return `${head} 샀으면 ${pct}… ${tail}`;
+}
+
+/** 매달 샀다면(/m/) 미리보기 (docs/spec/monthly.md 공유와 미리보기) */
+export function monthlyTags({ link, body, d, resolved, today }) {
+  const url = `${ORIGIN}/m/${body}${d ? `?d=${d}` : ""}`;
+  if (!link || resolved?.state !== "result") return { ...DEFAULT_TAGS, url };
+  return {
+    title: monthlyTitle(link, resolved, today),
+    description: `${dateText(resolved.current.date, today)} 종가 기준 · 가정 계산 · 투자 권유 아님`,
+    image: `${ORIGIN}${OG_IMAGE_DIR}/${WHATIF_IMAGES[resolved.verdict]}`,
+    url,
+  };
 }
