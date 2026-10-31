@@ -13,7 +13,7 @@ export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const SAMPLE_DIR = join(ROOT, ".sample-data");
 export const ARTIFACTS = join(ROOT, "tests", "e2e", ".artifacts");
 
-/** 로컬은 글로벌 chromium을, CI는 `playwright install`이 둔 것을 쓴다. 다른 경로가 필요하면 환경변수로 준다. */
+/** 기본은 Playwright 브라우저 경로(`PLAYWRIGHT_BROWSERS_PATH`)의 chromium을 쓴다. 다른 실행 파일이 필요하면 E2E_CHROMIUM_PATH로 준다. */
 export const launchOptions = process.env.E2E_CHROMIUM_PATH
   ? { executablePath: process.env.E2E_CHROMIUM_PATH }
   : {};
@@ -85,7 +85,11 @@ export async function startServer(dataDir = ensureSampleData()) {
   const stop = () =>
     new Promise((resolve) => {
       if (child.exitCode !== null) return resolve();
-      child.once("exit", () => resolve());
+      const timer = setTimeout(() => child.kill("SIGKILL"), 3000);
+      child.once("exit", () => {
+        clearTimeout(timer);
+        resolve();
+      });
       child.kill();
     });
   return { base, stop };

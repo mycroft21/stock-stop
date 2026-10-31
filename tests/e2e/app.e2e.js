@@ -1,5 +1,6 @@
 // 실제 브라우저 E2E. 문구는 docs/spec/screens.md, 계산은 docs/spec/result-link.md 기준이다.
 // 가상 데이터(.sample-data)와 server/server.js를 테스트가 스스로 띄운다.
+// 한계(N2): 카톡·인스타 UA는 문자열만 바꾼 Chromium이다. iOS 인앱 브라우저(WebKit)의 엔진 차이로 인한 깨짐은 못 잡는다. N2를 보증하지 않는다.
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { chromium } from "playwright";

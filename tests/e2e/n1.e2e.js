@@ -67,8 +67,13 @@ async function load(page, url, stats) {
   await page.goto(url, { waitUntil: "commit" });
   await page.locator(".big-pct").filter({ hasText: /\d%$/ }).waitFor({ state: "visible" });
   const ms = Date.now() - t0;
-  // 남은 응답이 끝나기를 잠깐 기다려 바이트를 센다(측정 시간에는 넣지 않는다)
-  await page.waitForTimeout(1000);
+  // 남은 응답이 끝나기를 기다려 바이트를 센다(측정 시간에는 넣지 않는다).
+  // page.waitForLoadState("networkidle")은 3G 에뮬레이션에서 끝나지 않아(30초 초과) 완료 건수가 500ms 동안 그대로일 때까지 본다.
+  let seen = -1;
+  while (seen !== stats.requests) {
+    seen = stats.requests;
+    await page.waitForTimeout(500);
+  }
   return { ms, bytes: stats.bytes, requests: stats.requests };
 }
 
@@ -141,7 +146,7 @@ test("N1(실제 수집본 site/data, 종목 약 2,900개): 3G급 첫 방문·재
   const index = JSON.parse(readFileSync(join(dataDir, "index.json"), "utf8"));
   const server = await startServer(dataDir);
   try {
-    // 삼성전자, 거래일 목록의 첫 날 기준
+    // 삼성전자, 거래일 목록의 첫 날 기준. 005930이 체결일 파일에 없으면 결과가 안 떠서 timeout으로 실패한다(시간만 잰다).
     await measure("real", `${server.base}/r/005930.${index.dates[0]}.1000000.2.1`);
   } finally {
     await server.stop();
