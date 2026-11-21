@@ -144,3 +144,8 @@ export function loadClosePath(path, noCache = false) {
   if (m) return loadClose(m[1], noCache);
   return loadHistoryFile(path.replace("/data/history/", ""));
 }
+
+/** 매달 샀다면: 종목 하나의 월초 종가(data/monthly/<코드>.json). 없으면 null */
+export function loadMonthly(code, noCache = false) {
+  return fetchJsonOrNull(`/data/monthly/${code}.json`, noCache);
+}
