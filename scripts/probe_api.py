@@ -22,6 +22,19 @@ STOCK_ENDPOINTS = (
     "https://apis.data.go.kr/1160100/GetStockSecuritiesInfoService_V2/getStockPriceInfo_V2",
     "https://apis.data.go.kr/1160100/service/GetStockSecuritiesInfoService_V2/getStockPriceInfo_V2",
 )
+# 금융위원회_증권상품시세정보(ETF·ETN). 별도 활용신청이 필요하다.
+# 이름은 포털 문서 기준 후보이고, 실제로 되는 것을 찾는다.
+PRODUCT_BASES = (
+    "https://apis.data.go.kr/1160100/service/GetSecuritiesProductInfoService",
+    "https://apis.data.go.kr/1160100/GetSecuritiesProductInfoService_V2",
+    "https://apis.data.go.kr/1160100/service/GetSecuritiesProductInfoService_V2",
+)
+PRODUCT_OPS = {
+    "ETF": ("getETFPriceInfo", "getETFPriceInfo_V2"),
+    "ETN": ("getETNPriceInfo", "getETNPriceInfo_V2"),
+}
+PRODUCT_SAMPLES = {"ETF": ("069500", "360750"), "ETN": ()}  # KODEX 200, TIGER 미국S&P500
+PRODUCT_HISTORY = ("20200102", "20191230", "20150102", "20100104")
 KAKAO = "035720"
 CLOSED_DAYS = (
     ("20261009", "한글날(금)"),
@@ -75,6 +88,56 @@ def check_endpoints(api: fp.DataGoKr, today: dt.date) -> str | None:
         except (fp.CollectError, IndexError) as error:
             print(f"실패 {endpoint}: {error}")
     return working
+
+
+def check_products(api: fp.DataGoKr, today: dt.date) -> None:
+    """ETF·ETN: 되는 엔드포인트, 하루 건수, 필드, 예시, 자료 시작, 주식 API와 코드 겹침"""
+    section("0. 증권상품(ETF·ETN) 시세")
+    for kind, ops in PRODUCT_OPS.items():
+        found = None
+        for base in PRODUCT_BASES:
+            for op in ops:
+                endpoint = f"{base}/{op}"
+                try:
+                    day = recent_trading_day(api, endpoint, today)
+                except fp.CollectError as error:
+                    print(f"실패 {endpoint}: {error}")
+                    continue
+                found = (endpoint, day)
+                break
+            if found:
+                break
+        if not found:
+            print(f"{kind}: 되는 엔드포인트가 없다(활용신청 전이면 '등록되지 않은 서비스키')")
+            continue
+        endpoint, day = found
+        rows_of = lambda ep, d: api.call(  # noqa: E731
+            ep, {"resultType": "json", "numOfRows": 5000, "pageNo": 1, "basDt": d}
+        )
+        body = rows_of(endpoint, day)
+        rows = fp.items_of(body)
+        print(f"{kind} 성공 {endpoint}")
+        print(f"  {day} totalCount={body.get('totalCount')} 받은 행 {len(rows)}")
+        if rows:
+            print(f"  필드: {sorted(rows[0])}")
+            print(f"  예: {rows[0]}")
+        codes = {r.get("srtnCd") for r in rows}
+        for code in PRODUCT_SAMPLES[kind]:
+            hit = next((r for r in rows if r.get("srtnCd") == code), None)
+            print(f"  {code}: {hit if hit else '없음'}")
+        try:
+            stock_rows = fp.items_of(rows_of(fp.STOCK_ENDPOINT, day))
+            overlap = codes & {r.get("srtnCd") for r in stock_rows}
+            print(f"  주식 API와 같은 날 코드 겹침: {len(overlap)}개 {sorted(overlap)[:5]}")
+        except fp.CollectError as error:
+            print(f"  주식 API 비교 실패: {error}")
+        for old in PRODUCT_HISTORY:
+            try:
+                params = {"resultType": "json", "numOfRows": 1, "pageNo": 1, "basDt": old}
+                n = api.call(endpoint, params)
+                print(f"  {old}: totalCount={n.get('totalCount')}")
+            except fp.CollectError as error:
+                print(f"  {old}: 오류 {error}")
 
 
 def check_page_size(api: fp.DataGoKr, endpoint: str, day: str) -> None:
@@ -255,6 +318,7 @@ def main() -> int:
     today = fp.kst_today()
     encoded = "예(디코딩해서 씀)" if fp.looks_encoded(key) else "아니오"
     print(f"키: 길이 {len(key)}, Encoding 키 형태 {encoded}, 정규화 후 길이 {len(api.key)}")
+    guarded(lambda: check_products(api, today))
     endpoint = check_endpoints(api, today)
     if endpoint is None:
         print("\n동작하는 시세 엔드포인트가 없어 중단한다.")
