@@ -15,6 +15,7 @@ import {
   resolveWhatIf,
   whatIfFillDate,
 } from "../site/assets/js/lib/whatif.js";
+import { classify, createStats } from "./stats.js";
 
 const SITE = fileURLToPath(new URL("../site/", import.meta.url));
 
@@ -59,7 +60,7 @@ export function safeStaticPath(path) {
   return segs;
 }
 
-export function createApp({ dataDir } = {}) {
+export function createApp({ dataDir, stats } = {}) {
   const dataRoot = dataDir ? resolve(dataDir) : join(SITE, "data");
   let lastIndexHtml = null;
 
@@ -215,6 +216,9 @@ export function createApp({ dataDir } = {}) {
       const pathname = q < 0 ? raw : raw.slice(0, q);
       const search = q < 0 ? "" : raw.slice(q);
 
+      // 요청 종류별 개수만 센다(ADR 0008). 경로는 종류를 고르는 데만 쓰고 어디에도 남기지 않는다
+      if (method === "GET") stats?.hit(classify(pathname));
+
       if (pathname.startsWith("/r/") || pathname.startsWith("/w/")) {
         let html;
         try {
@@ -269,23 +273,30 @@ export function createApp({ dataDir } = {}) {
 }
 
 function parseArgs(argv) {
-  const out = { port: 8080, dataDir: null };
+  const out = { port: 8080, dataDir: null, statsDir: null };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--port") out.port = Number(argv[++i]);
     else if (argv[i] === "--data") out.dataDir = argv[++i];
+    else if (argv[i] === "--stats") out.statsDir = argv[++i];
   }
   return out;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { port, dataDir } = parseArgs(process.argv.slice(2));
+  const { port, dataDir, statsDir } = parseArgs(process.argv.slice(2));
   // index.html을 못 읽으면 시작하지 않는다(/r/*의 마지막 수단이 없다)
   await readFile(join(SITE, "index.html"), "utf8");
-  const server = createServer(createApp({ dataDir }));
+  const stats = createStats({
+    dir: statsDir ? resolve(statsDir) : null,
+    onError: (err) => logError("stats", err),
+  });
+  const server = createServer(createApp({ dataDir, stats }));
   server.listen(port, () =>
-    console.log(`stock-stop server :${port}${dataDir ? " (data override)" : ""}`),
+    console.log(
+      `stock-stop server :${port}${dataDir ? " (data override)" : ""}${statsDir ? " (stats)" : ""}`,
+    ),
   );
-  const stop = () => server.close(() => process.exit(0));
+  const stop = () => server.close(() => stats.flush().finally(() => process.exit(0)));
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
 }

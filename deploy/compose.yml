@@ -6,11 +6,14 @@ services:
   stock-stop:
     image: node:22.22.0-alpine
     container_name: stock-stop
-    command: ["node", "server/server.js", "--port", "8080"]
+    command: ["node", "server/server.js", "--port", "8080", "--stats", "/var/lib/stock-stop"]
     working_dir: /app
     volumes:
       # 레포 디렉터리 전체를 읽기 전용으로(파일 하나씩 마운트하면 git pull이 만든 새 파일을 못 본다)
       - ..:/app:ro
+      # 요청 종류별 개수 파일(ADR 0008). 레포 밖의 이름 있는 볼륨이라 reset·:ro와 무관하다.
+      # 처음 한 번 소유자를 node로 바꿔야 쓸 수 있다(docs/deploy.md). 못 쓰면 서버는 오류만 남기고 계속 돈다
+      - stats:/var/lib/stock-stop
     user: node
     init: true
     read_only: true
@@ -22,6 +25,9 @@ services:
         max-file: "3"
     # 호스트에 포트를 열지 않는다. hi-there의 Caddy가 edge 네트워크로 들어온다
     networks: [edge]
+
+volumes:
+  stats:
 
 networks:
   edge:
