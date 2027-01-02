@@ -43,6 +43,7 @@ DB 없이 두 조각으로 끝난다([ADR 0001](docs/adr/0001-static-site-and-ho
    과거 시세는 매일 밤 `backfill-history` 워크플로가 `site/data/history/`에 1년치씩 거슬러 쌓는다(`scripts/backfill_history.py`). 정기 수집·`/r/` 링크와 파일을 같이 쓰지 않는다.
 2. hi-there와 같은 Oracle Cloud 서버의 컨테이너에서 `server/server.js`(Node 표준 라이브러리만)가 `site/`를 준다. 주소는 `https://stock-stop.duckdns.org`,
    앞단은 hi-there의 Caddy(Host로 나눔). 서버가 5분마다 `git pull` 한다. `/r/*`에는 결과별 미리보기 태그를 넣은 `index.html`을 주고, 실패해도 기본 `index.html`을 준다([ADR 0003](docs/adr/0003-share-preview.md)).
+   요청 종류별 개수만 날짜별로 센다(경로·IP·UA는 기록하지 않음, [ADR 0008](docs/adr/0008-count-only-metrics.md)).
    브라우저는 같은 도메인의 `site/data/`만 읽고, 주소(`/r/…` 경로 또는 `#b=` 해시, 그때 샀다면은 `/w/…`)로 화면을 고른다. `/w/`는 고른 날이 이르면 `site/data/history/`도 읽는다.
 
 - 화면은 순수 HTML/CSS/JS, 런타임 의존성·빌드 없음. DOM·fetch 없는 로직(링크, 한국 시간 날짜, 계산)은 `site/assets/js/lib/`에 두고 Node로 테스트한다.

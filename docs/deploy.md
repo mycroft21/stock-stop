@@ -57,6 +57,14 @@
    - 레포 **디렉터리** 전체를 `/app`에 읽기 전용으로 마운트한다(파일 하나씩 마운트하면 `git pull`이 만든 새 파일을 못 본다).
    - `user: node`, `read_only: true`, `restart: unless-stopped`, `logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}`.
    - 포트를 열지 않고 `edge` 네트워크(`external: true`)에만 붙는다.
+   - 이름 있는 볼륨 `stats`를 `/var/lib/stock-stop`에 붙이고 명령에 `--stats /var/lib/stock-stop`을 더한다(요청 종류별 개수, [ADR 0008](adr/0008-count-only-metrics.md)).
+
+   **볼륨 소유자(처음 한 번)**: 새 볼륨은 root 소유라 `user: node`가 쓰지 못한다. 컨테이너를 처음 띄운 뒤 한 번만 한다.
+   ```
+   docker compose -f deploy/compose.yml run --rm --no-deps --user root stock-stop chown node:node /var/lib/stock-stop
+   ```
+   하지 않아도 서버는 돈다. 쓰기 오류(`EACCES`)만 로그에 남고 개수는 메모리에만 쌓인다.
+   볼륨은 `--force-recreate`에도 남는다(`down -v`만 지운다).
 5. **cron**(갱신): `*/5 * * * * flock -n /tmp/stock-stop-update.lock /opt/stock-stop/deploy/update.sh >> ~/stock-stop-update.log 2>&1`.
 6. **수집 실행 토큰**([ADR 0005](adr/0005-collect-trigger-from-server.md)): GitHub에서 fine-grained 토큰을 만든다(Repository access `stock-stop` 하나,
    Permissions: Actions read and write, 만료 1년). `~/.config/stock-stop/github-auth`에 `Authorization: Bearer <토큰>` 한 줄로 넣고 `chmod 600`.
@@ -86,6 +94,9 @@
 - 2xx면 성공. 아니면 시각과 상태 코드만 로그에 남기고 0이 아닌 코드로 끝난다(알림은 없다. 늦어지면 신선도 확인이 알린다).
 
 ## 배포 후 확인
+
+- 집계: 홈과 `/r/아무거나`를 한 번씩 연 뒤 1분 지나 `docker compose -f deploy/compose.yml exec stock-stop cat /var/lib/stock-stop/$(TZ=Asia/Seoul date +%Y%m%d).json`.
+  `{"home":…,"m":…,"r":…,"w":…}`이 나오면 된다. 파일이 없고 `docker logs stock-stop`에 `stats EACCES`가 있으면 위 소유자 절차를 한다.
 
 - `curl -sI https://stock-stop.duckdns.org/` 200, `/data/index.json`의 `Cache-Control`, 없는 경로 404와 `no-store`.
 - Caddy를 거쳐 `If-None-Match`로 304가 오는지(`encode`가 ETag를 바꾸는지 함께 본다).
