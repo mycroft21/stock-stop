@@ -15,6 +15,7 @@ MVP는 사는 화면과 결과 화면 두 개뿐이다(가상 자금·포트폴�
 | 화면 상태·문구·동작(사는 화면, 결과 화면, 공유) | `docs/spec/screens.md` |
 | 서버 응답 규칙, 캐시 헤더, 결과별 공유 미리보기(`/r/*`) | `docs/spec/share-preview.md` |
 | 신선도 목표, 수집 시각, 실패 알림 | `docs/spec/operations.md` |
+| N1 속도 측정 방법과 실측치 | `docs/spec/performance.md` |
 | 그때 샀다면(`/w/` 가정 링크) | `docs/spec/what-if.md` |
 | 코드·테스트·Git·PR 규칙 | `docs/conventions.md` |
 | 되돌리기 어려운 결정 | `docs/adr/` |
@@ -25,6 +26,7 @@ MVP는 사는 화면과 결과 화면 두 개뿐이다(가상 자금·포트폴�
 ```bash
 scripts/check.sh                                   # 전체 검증(CI와 동일). 변경 후 이게 통과해야 끝난 것이다
 npm run format                                     # Biome 자동 수정
+npm run test:e2e                                   # 브라우저 E2E + N1 3G 실측(Playwright, check.sh에는 없음)
 node --test tests/js/<file>.test.js                # JS 테스트 하나 (--test-name-pattern으로 골라 실행)
 PYTHONPATH=scripts python3 -m unittest discover -s tests/python -k <pattern>   # Python 테스트 골라 실행
 python3 scripts/fetch_prices.py --sample --out .sample-data   # 키 없이 가상 data (site/data에는 못 쓴다)

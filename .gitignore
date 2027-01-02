@@ -19,3 +19,6 @@ __pycache__/
 .sample-data/
 # 수집기가 쓰다 남긴 임시 파일
 site/data/**/*.tmp
+
+# E2E 스크린샷·N1 측정 결과
+tests/e2e/.artifacts/

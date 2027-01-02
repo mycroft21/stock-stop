@@ -15,7 +15,7 @@
 | `site/assets/js/` | 화면 코드(DOM, fetch). `lib/`을 import한다. |
 | `site/data/` | 수집 봇 전용. 손대지 않는다. |
 | `scripts/` | 수집·로컬 서버·검증 스크립트. |
-| `tests/js/`, `tests/python/`, `tests/fixtures/` | 테스트와 API 응답 예시. |
+| `tests/js/`, `tests/python/`, `tests/e2e/`, `tests/fixtures/` | 테스트와 API 응답 예시. `tests/e2e/`는 브라우저 E2E와 N1 실측. |
 | `docs/` | 요구사항, 스펙, ADR, 개발 가이드. |
 
 ## JavaScript
@@ -38,6 +38,8 @@
 - JS: `node:test`, 파일은 `tests/js/<대상>.test.js`.
 - Python: `unittest`, 파일은 `tests/python/test_<대상>.py`. `scripts/`는 `PYTHONPATH`로 import한다.
 - 링크 해석 테스트는 [결과 링크 테스트 벡터](spec/result-link.md#테스트-벡터)를 그대로 쓴다. 벡터는 고치지 않고 추가만 한다.
+- E2E: `tests/e2e/<대상>.e2e.js`, `node:test` + Playwright(`npm run test:e2e`). 테스트가 가상 데이터와 서버를 스스로 띄운다. `scripts/check.sh`에는 넣지 않고 PR에서 `e2e` 워크플로가 돈다. 스크린샷·측정값은 `tests/e2e/.artifacts/`(제외 대상). N1 실측은 [성능 스펙](spec/performance.md).
+- 테스트 전용 devDependency(`playwright`, Biome)는 ADR 없이 추가할 수 있다. 런타임 의존성은 여전히 없다.
 - 실제 API를 부르는 테스트는 두지 않는다. 응답 예시는 `tests/fixtures/`에 둔다.
 
 ## Git
