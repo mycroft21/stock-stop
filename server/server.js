@@ -1,4 +1,4 @@
-// site/를 주고 /r/*·/w/*에 결과별 미리보기 태그를 넣는 서버 (docs/spec/share-preview.md). Node 표준 라이브러리만 쓴다.
+// site/를 주고 /r/*·/w/*·/m/*에 결과별 미리보기 태그를 넣는 서버 (docs/spec/share-preview.md). Node 표준 라이브러리만 쓴다.
 // 요청 경로·링크 본문·IP를 로그에 쓰지 않는다. 오류는 err.code만 남긴다.
 
 import { readFile, realpath, stat } from "node:fs/promises";
@@ -7,7 +7,8 @@ import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { kstToday } from "../site/assets/js/lib/kst.js";
 import { parseLocation, SERVICE_NAME } from "../site/assets/js/lib/link.js";
-import { previewTags, validD, whatIfTags } from "../site/assets/js/lib/preview.js";
+import { monthlyNeedsHistory, resolveMonthly } from "../site/assets/js/lib/monthly.js";
+import { monthlyTags, previewTags, validD, whatIfTags } from "../site/assets/js/lib/preview.js";
 import { fillDateOf, resolve as resolveLink } from "../site/assets/js/lib/resolve.js";
 import {
   mergedView,
@@ -36,6 +37,7 @@ function cacheControl(path) {
   if (path.startsWith("/data/close/")) return "public, max-age=3600";
   if (path.startsWith("/data/history/close/")) return "public, max-age=86400";
   if (path.startsWith("/data/history/")) return "public, max-age=300";
+  if (path.startsWith("/data/monthly/")) return "public, max-age=300";
   if (path.startsWith("/assets/og/")) return "public, max-age=31536000, immutable";
   return "no-cache";
 }
@@ -124,6 +126,23 @@ export function createApp({ dataDir } = {}) {
     return resolveWhatIf(link, ctx);
   }
 
+  async function resolveMonthlyFromDisk(link, today) {
+    const [index, stocks, adjust, inactive] = await Promise.all(
+      ["index", "stocks", "adjust", "inactive"].map((n) => readJson(`${n}.json`)),
+    );
+    const live = { index, stocks, adjust, inactive };
+    let history = null;
+    if (index.v === 1 && monthlyNeedsHistory(link, index)) {
+      const hIndex = await readJsonOrNull("history", "index.json");
+      if (hIndex) {
+        const part = await readJsonOrNull("history", "adjust", `${link.code[0]}.json`);
+        history = { index: hIndex, adjust: part ?? {} };
+      }
+    }
+    const monthly = await readJsonOrNull("monthly", `${link.code}.json`);
+    return resolveMonthly(link, { today, live, history, monthly });
+  }
+
   async function renderPreview(pathname, search) {
     const html = await readIndexHtml();
     if (!html) throw new Error("no index.html");
@@ -132,14 +151,17 @@ export function createApp({ dataDir } = {}) {
     const withoutBeacon = html.replace(/<!-- beacon:start -->[\s\S]*?<!-- beacon:end -->/, "");
     if (start < 0 || end < 0) return withoutBeacon;
     const whatIf = pathname.startsWith("/w/");
-    const tagsOf = whatIf ? whatIfTags : previewTags;
+    const monthlyPage = pathname.startsWith("/m/");
+    const tagsOf = whatIf ? whatIfTags : monthlyPage ? monthlyTags : previewTags;
     let tags;
     try {
       const today = kstToday(Date.now());
       const where = parseLocation(pathname, "");
-      const link = where.kind === "result" || where.kind === "whatif" ? where.link : null;
+      const link = where.kind === "invalid" || where.kind === "buy" ? null : where.link;
       let resolved = null;
-      if (link && whatIf) {
+      if (link && monthlyPage) {
+        resolved = await resolveMonthlyFromDisk(link, today);
+      } else if (link && whatIf) {
         resolved = await resolveWhatIfFromDisk(link, today);
       } else if (link) {
         const [index, stocks, adjust, inactive] = await Promise.all(
@@ -215,7 +237,7 @@ export function createApp({ dataDir } = {}) {
       const pathname = q < 0 ? raw : raw.slice(0, q);
       const search = q < 0 ? "" : raw.slice(q);
 
-      if (pathname.startsWith("/r/") || pathname.startsWith("/w/")) {
+      if (/^\/[rwm]\//.test(pathname)) {
         let html;
         try {
           html = await renderPreview(pathname, search);

@@ -2,8 +2,8 @@
 
 /** 두 결과에 다 쓰는 연출 + 결과마다 하나씩(/r/ 그림일기, /w/ 타임머신) */
 const COMMON = ["scratch", "peel", "gacha"];
-const OWN = { result: "diary", whatif: "timemachine" };
-export const REVEAL_STYLES = [...COMMON, ...Object.values(OWN)];
+const OWN = { result: "diary", whatif: "timemachine", monthly: "timemachine" };
+export const REVEAL_STYLES = [...COMMON, ...new Set(Object.values(OWN))];
 
 export function revealPool(kind) {
   return [...COMMON, OWN[kind]];
@@ -19,11 +19,11 @@ export function pickRevealStyle(search, kind, random = Math.random) {
 
 /**
  * 뽑기 등급: 보는 사람에게 좋은 결과가 ssr, 아쉬운 결과가 miss(꽝).
- * /r/(참음)은 내려야 좋고(good), /w/(그때 샀다면)는 올라야 좋다(missed = 부자 될 뻔).
+ * /r/(참음)은 내려야 좋고(good), /w/·/m/(샀다면)는 올라야 좋다(missed = 부자 될 뻔).
  */
 export function revealTier(kind, verdict) {
   if (verdict === "even") return "normal";
-  const lucky = kind === "whatif" ? verdict === "missed" : verdict === "good";
+  const lucky = kind === "result" ? verdict === "good" : verdict === "missed";
   return lucky ? "ssr" : "miss";
 }
 

@@ -94,6 +94,23 @@
       <p id="whatif-range" class="hint"></p>
       <p id="whatif-why" class="hint" aria-live="polite"></p>
     </section>
+
+    <section class="whatif-box monthly-box" aria-labelledby="monthly-title">
+      <h2 id="monthly-title">아니면 매달 샀다면?</h2>
+      <p class="hint">위 금액을 매달 첫 거래일에 샀다고 쳐요.</p>
+      <fieldset class="chips">
+        <legend class="sr-only">언제부터 매달 샀다면</legend>
+        <button type="button" class="chip" data-from-years="1" aria-describedby="monthly-why">1년 전부터</button>
+        <button type="button" class="chip" data-from-years="3" aria-describedby="monthly-why">3년 전부터</button>
+        <button type="button" class="chip" data-from-years="5" aria-describedby="monthly-why">5년 전부터</button>
+      </fieldset>
+      <div class="whatif-date">
+        <label for="monthly-start">시작 달</label>
+        <input id="monthly-start" type="month">
+        <button id="monthly-go" type="button" class="secondary" aria-describedby="monthly-why">보기</button>
+      </div>
+      <p id="monthly-why" class="hint" aria-live="polite"></p>
+    </section>
   </section>
 
   <section id="result" class="screen result" hidden></section>

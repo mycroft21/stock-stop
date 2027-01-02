@@ -49,6 +49,11 @@ jobs:
           DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
           DAYS: ${{ inputs.days || '10' }}
         run: python3 scripts/fetch_prices.py --days "$DAYS"
+      - name: 매달 샀다면용 월초 종가 만들기
+        # 종가 파일에서 다시 만드는 파생 파일이라, 실패해도 수집한 날짜는 커밋한다(다음 실행이 다시 만든다)
+        continue-on-error: true
+        run: |
+          if [[ -f site/data/index.json ]]; then python3 scripts/build_monthly.py; fi
       - name: 바뀐 데이터 커밋
         run: |
           if [[ ! -d site/data ]]; then

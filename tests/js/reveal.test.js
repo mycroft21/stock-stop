@@ -51,4 +51,5 @@ test("뽑기 등급은 보는 사람에게 좋은지로", () => {
   assert.equal(revealTier("whatif", "missed"), "ssr");
   assert.equal(revealTier("whatif", "good"), "miss");
   assert.equal(revealTier("whatif", "even"), "normal");
+  assert.equal(revealTier("monthly", "missed"), "ssr");
 });
